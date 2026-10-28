@@ -6,7 +6,18 @@ import GRDB
 final class UserProfileViewModel: ObservableObject {
     let userID: UserID?
 
-    @Published var user: User?
+    @Published var user: User? {
+        didSet {
+            updateDisplayItems()
+        }
+    }
+
+    enum DisplayItem {
+        case header
+        case counters([ProfileCounter])
+    }
+
+    private(set) var displayItems: [DisplayItem] = []
 
     // periphery:ignore
     private var observation: AnyDatabaseCancellable?
@@ -21,6 +32,27 @@ final class UserProfileViewModel: ObservableObject {
             .observe(assignOn: self, \.user) { db in
                 try User.fetchOne(db, id: userIDForObservation)
             }
+    }
+
+    private func updateDisplayItems() {
+        displayItems.removeAll()
+        displayItems.append(.header)
+
+        let counters = self.counters
+        let counterItems = [
+            ProfileCounter(value: counters.friends) { "\($0) friends" },
+            ProfileCounter(value: counters.mutualFriends) { "\($0) in common" },
+            ProfileCounter(value: counters.followers) { "\($0) followers" },
+            ProfileCounter(value: counters.groups) { "\($0) groups" },
+            ProfileCounter(value: counters.photos) { "\($0) photos" },
+        ]
+        if counterItems.contains(where: { $0.value > 0 }) {
+            displayItems.append(.counters(counterItems))
+        }
+    }
+
+    var profilePictureSizes: ImageSizes {
+        user?.squareProfilePictureSizes ?? .init()
     }
 
     var isMe: Bool {

@@ -1,7 +1,6 @@
 import Foundation
 
-final class AdaptiveDateFormatter: Formatter {
-    @MainActor
+final class AdaptiveDateFormatter: Formatter, @unchecked Sendable {
     static let `default` = AdaptiveDateFormatter()
 
     private static let relativeDateFormatter: DateFormatter = {

@@ -95,6 +95,7 @@ private struct FallbackHostingConfiguration<Content: View>: UIContentConfigurati
             fatalError("init(coder:) has not been implemented")
         }
 
+        @_optimize(none) // A workaround for https://github.com/swiftlang/swift/issues/87462
         isolated deinit {
             removeHostingControllerFromViewHierarchy()
         }

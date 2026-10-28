@@ -4,6 +4,10 @@ import UIKit
 struct ImageSizes {
     fileprivate var sizes: [(CGSize, URL)] = []
 
+    var isEmpty: Bool {
+        sizes.isEmpty
+    }
+
     var aspectRatio: CGFloat {
         sizes.last?.0.aspectRatio ?? 1
     }
@@ -26,7 +30,7 @@ struct ImageSizes {
         let proposedAspectRatio = width / height
 
         for (size, url) in sizes {
-            if proposedAspectRatio > size.aspectRatio && size.width >= width * scale {
+            if proposedAspectRatio >= size.aspectRatio && size.width >= width * scale {
                 return ImageLocation(url: url)
             }
             if proposedAspectRatio < size.aspectRatio && size.height >= height * scale {
@@ -34,10 +38,6 @@ struct ImageSizes {
             }
         }
         return sizes.last.map { (_ , url) in ImageLocation(url: url) }
-    }
-
-    func sizeThatFits(square: CGFloat, scale: CGFloat) -> ImageLocation? {
-        sizeThatFits(width: square, height: square, scale: scale)
     }
 }
 

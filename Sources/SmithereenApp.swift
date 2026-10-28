@@ -14,6 +14,7 @@ struct SmithereenApp: App {
         case .authenticated(let db):
             RootView(api: api, db: db)
                 .captchaPrompt($api.captchaPrompt)
+                .openLinks()
         case .notAuthenticated:
             AuthView(viewModel: AuthViewModel(api: api))
         }

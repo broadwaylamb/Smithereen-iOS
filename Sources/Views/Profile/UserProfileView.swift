@@ -5,7 +5,12 @@ struct UserProfileView: View {
     @StateObject private var viewModel: UserProfileViewModel
     @StateObject private var wallViewModel: WallViewModel
 
-    init(userID: UserID?, api: any APIService, db: SmithereenDatabase) {
+    init(
+        userID: UserID?,
+        api: any APIService,
+        db: SmithereenDatabase,
+        errorObserver: ErrorObserver,
+    ) {
         _viewModel = StateObject(
             wrappedValue: UserProfileViewModel(userID: userID, db: db)
         )
@@ -16,113 +21,253 @@ struct UserProfileView: View {
                 db: db,
                 ownerID: userID.map(ActorID.init),
                 wallMode: wallMode,
+                errorObserver: errorObserver,
             )
         )
     }
 
-    @EnvironmentObject private var errorObserver: ErrorObserver
-
-    private func refreshProfile() async {
-        await errorObserver.runCatching {
-            try await wallViewModel.reload()
-        }
-    }
-
     var body: some View {
-        List {
-            Section {
-                UserProfileHeaderView(
-                    profilePicture: viewModel.user?.squareProfilePictureSizes ?? .init(), 
-                    fullName: viewModel.fullName,
-                    onlineOrLastSeen: viewModel.onlineOrLastSeen,
-                    ageAndPlace: viewModel.ageAndPlace,
-                )
-                .listRowInsets(
-                    EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
-                )
-
-                let counters = [
-                    ProfileCounter(value: viewModel.counters.friends) { "\($0) friends" },
-                    ProfileCounter(value: viewModel.counters.mutualFriends) {
-                        "\($0) in common"
-                    },
-                    ProfileCounter(value: viewModel.counters.followers) { "\($0) followers" },
-                    ProfileCounter(value: viewModel.counters.groups) { "\($0) groups" },
-                    ProfileCounter(value: viewModel.counters.photos) { "\($0) photos" },
-                ]
-                if counters.contains(where: { $0.value > 0 }) {
-                    ProfileCountersView(counters: counters)
-                        .listRowInsets(
-                            EdgeInsets(top: 10, leading: 0, bottom: 10, trailing: 0)
-                        )
-                }
-            } header: {
-                // Removing the top blank space
-                // https://stackoverflow.com/a/78618856
-                Spacer(minLength: 0)
-                    .listRowInsets(EdgeInsets())
-            }
-            .listRowSeparatorLeadingInset(0)
-
-            Section {
-                WallSelectorView(
-                    actor: viewModel.isMe
-                        ? .me
-                        : .user(
-                            firstNameGenitive: viewModel.firstNameGenitive,
-                            canSeeAllPosts: viewModel.canSeeAllPosts,
-                        ),
-                    selectedMode: $wallViewModel.wallMode,
-                )
-                .padding(.vertical, 8)
-                .listRowInsets(
-                    EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
-                )
-            } header: {
-                Color.clear.frame(height: 19)
-                    .listRowInsets(EdgeInsets())
-            }
-            ForEach(wallViewModel.filteredPosts) { postViewModel in
-                Section {
-                    CompactPostView(viewModel: postViewModel)
-                        .listRowInsets(
-                            EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
-                        )
-                        .listSectionSeparatorTint(Color(#colorLiteral(red: 0.7843137383, green: 0.7843137383, blue: 0.7843137383, alpha: 1)))
-                }
-            }
-        }
-        .task {
-            await refreshProfile()
-        }
-        .refreshable {
-            await refreshProfile()
-        }
-        .task(id: wallViewModel.wallMode) {
-            await refreshProfile()
-        }
-        .listStyle(.grouped)
-        .contentMarginsPolyfill(.top, 0)
-        .listSectionSpacingPolyfill(0)
-        .environment(\.defaultMinListHeaderHeight, 0)
-        .colorScheme(.light)
-        .navigationTitle(Text(verbatim: viewModel.firstName))
-        .navigationBarStyleSmithereen()
+        ProfileViewControllerAdaptor(viewModel: viewModel, wallViewModel: wallViewModel)
+            .colorScheme(.light)
+            .navigationTitle(Text(verbatim: viewModel.firstName))
+            .navigationBarStyleSmithereen()
     }
 }
 
-//#Preview {
-//    NavigationView {
-//        UserProfileView(
-//            isMe: true,
-//            viewModel: UserProfileViewModel(
-//                user: User
-//            )
-//        )
-//    }
-//    .navigationViewStyle(.stack)
-//    .navigationBarBackground(.visible)
-//    .navigationBarColorScheme(.dark)
-//    .environmentObject(PaletteHolder())
-//    .environmentObject(ErrorObserver())
-//}
+private final class ProfileViewController: UICollectionViewController {
+    private let viewModel: UserProfileViewModel
+    private let wallViewModel: WallViewModel
+    private let palette: PaletteHolder
+
+    var roundProfilePictures = AppStorageKey.roundProfilePictures.defaultValue
+    var environment: EnvironmentValues
+
+    private static func createLayout() -> UICollectionViewCompositionalLayout {
+        let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
+            let itemLayoutSize = NSCollectionLayoutSize(
+                widthDimension: .fractionalWidth(1),
+                heightDimension: .estimated(100),
+            )
+            let item = NSCollectionLayoutItem(layoutSize: itemLayoutSize)
+            let group = NSCollectionLayoutGroup.vertical(
+                layoutSize: itemLayoutSize,
+                subitems: [item],
+            )
+            let section = NSCollectionLayoutSection(group: group)
+
+            let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
+                .background(elementKind: .feedSectionBackgroundView)
+
+            sectionBackgroundDecoration.contentInsets = NSDirectionalEdgeInsets(
+                top: 0,
+                leading: 0,
+                bottom: 0,
+                trailing: 0,
+            )
+            section.decorationItems = [sectionBackgroundDecoration]
+            return section
+        }
+        layout.registerDecorationView(ofKind: .feedSectionBackgroundView)
+        return layout
+    }
+
+    init(
+        viewModel: UserProfileViewModel,
+        wallViewModel: WallViewModel,
+        palette: PaletteHolder,
+        environment: EnvironmentValues
+    ) {
+        self.viewModel = viewModel
+        self.wallViewModel = wallViewModel
+        self.palette = palette
+        self.environment = environment
+        super.init(collectionViewLayout: Self.createLayout())
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        collectionView.registerCellIdentifiersForFeedDisplayItems()
+        collectionView.registerReuseIdentifiers(
+            CellReuseIdentifier.profileHeader,
+            CellReuseIdentifier.profileCounters,
+            CellReuseIdentifier.wallSelector,
+        )
+
+        wallViewModel.update {
+            self.collectionView.reloadData() // FIXME: reloadData is bad!
+        }
+    }
+
+    private func computeCellWidth() -> CGFloat {
+        // TODO: Account for insets
+        return collectionView.bounds.width
+    }
+
+    // MARK: UICollectionViewDataSource
+
+    override func numberOfSections(in collectionView: UICollectionView) -> Int {
+        return 1 // header
+             + 1 // wall selector
+             + wallViewModel.filteredPosts.count
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        numberOfItemsInSection section: Int
+    ) -> Int {
+        switch section {
+        case 0:
+            viewModel.displayItems.count
+        case 1:
+            1
+        default:
+            wallViewModel.filteredPosts[section - 2].displayItems.count
+        }
+    }
+
+    private var postCellFactory: FeedCellFactory {
+        FeedCellFactory(
+            palette: palette,
+            environment: environment,
+            roundProfilePictures: roundProfilePictures,
+            traitCollection: traitCollection,
+        )
+    }
+
+    private func headerDisplayItem(
+        for indexPath: IndexPath
+    ) -> UserProfileViewModel.DisplayItem? {
+        if indexPath.section != 0 {
+            return nil
+        }
+        return viewModel.displayItems[indexPath.item]
+    }
+
+    private func postDisplayItem(
+        forIndexPath indexPath: IndexPath,
+    ) -> FeedDisplayItem? {
+        if indexPath.section <= 1 {
+            return nil
+        }
+        let postViewModel = wallViewModel.filteredPosts[indexPath.section - 2]
+        return postViewModel.displayItems[indexPath.item]
+    }
+
+    override func collectionView(
+        _ collectionView: UICollectionView,
+        cellForItemAt indexPath: IndexPath
+    ) -> UICollectionViewCell {
+        self.collectionView(collectionView, prefetchItemsAt: [indexPath])
+        switch indexPath.section {
+        case 0:
+            switch headerDisplayItem(for: indexPath)! {
+            case .header:
+                let cell = collectionView.dequeueReusableCell(
+                    withReuseIdentifier: .profileHeader,
+                    for: indexPath
+                )
+                cell.contentConfiguration =
+                    UIHostingConfigurationPolyfill(parentViewController: self) {
+                        UserProfileHeaderView(
+                            profilePicture: viewModel.profilePictureSizes,
+                            fullName: viewModel.fullName,
+                            onlineOrLastSeen: viewModel.onlineOrLastSeen,
+                            ageAndPlace: viewModel.ageAndPlace,
+                        )
+                    }
+                return cell
+            case .counters(let counters):
+                let cell = collectionView.dequeueReusableCell(
+                    withReuseIdentifier: .profileHeader,
+                    for: indexPath
+                )
+                cell.contentConfiguration =
+                    UIHostingConfigurationPolyfill(parentViewController: self) {
+                        ProfileCountersView(counters: counters)
+                    }
+                return cell
+            }
+        case 1:
+            let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: .wallSelector,
+                for: indexPath
+            )
+            cell.contentConfiguration =
+                UIHostingConfigurationPolyfill(parentViewController: self) {
+                    WallSelectorView(
+                        actor: viewModel.isMe
+                            ? .me
+                            : .user(
+                                firstNameGenitive: viewModel.firstNameGenitive,
+                                canSeeAllPosts: viewModel.canSeeAllPosts,
+                            ),
+                        selectedMode: Binding(wallViewModel, keyPath: \.wallMode),
+                    )
+                    .padding(.vertical, 8)
+                }
+            return cell
+        default:
+            return postCellFactory.dequeueReusableCell(
+                in: self,
+                at: indexPath,
+                displayItemSelector: { self.postDisplayItem(forIndexPath: $0)! },
+            )
+        }
+    }
+}
+
+extension ProfileViewController: UICollectionViewDataSourcePrefetching {
+    func collectionView(
+        _ collectionView: UICollectionView,
+        prefetchItemsAt indexPaths: [IndexPath]
+    ) {
+        for indexPath in indexPaths {
+            if let postItem = postDisplayItem(forIndexPath: indexPath) {
+                postCellFactory.prefetchDisplayItem(postItem) {
+                    computeCellWidth()
+                }
+            }
+        }
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView,
+        cancelPrefetchingForItemsAt indexPaths: [IndexPath]
+    ) {
+        for indexPath in indexPaths {
+            postDisplayItem(forIndexPath: indexPath)?.cancelPrefetching()
+        }
+    }
+}
+
+private extension CellReuseIdentifier<UICollectionViewCell> {
+    static let profileHeader = Self(rawValue: "profileHeader")
+    static let profileCounters = Self(rawValue: "profileCounters")
+    static let wallSelector = Self(rawValue: "wallSelector")
+}
+
+private struct ProfileViewControllerAdaptor: UIViewControllerRepresentable {
+    @ObservedObject var viewModel: UserProfileViewModel
+    @ObservedObject var wallViewModel: WallViewModel
+
+    @EnvironmentObject var palette: PaletteHolder
+    @AppStorage(.roundProfilePictures) var roundProfilePictures
+
+    func makeUIViewController(context: Context) -> ProfileViewController {
+        ProfileViewController(
+            viewModel: viewModel,
+            wallViewModel: wallViewModel,
+            palette: palette,
+            environment: context.environment
+        )
+    }
+
+    func updateUIViewController(_ uiViewController: ProfileViewController, context: Context) {
+        uiViewController.environment = context.environment
+        uiViewController.roundProfilePictures = roundProfilePictures
+    }
+}

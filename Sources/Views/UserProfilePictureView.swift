@@ -22,7 +22,7 @@ struct UserProfilePictureView: View {
         if roundProfilePictures {
             image.clipShape(Circle())
         } else {
-            image.clipShape(RoundedRectangle(cornerRadius: 2.5))
+            image.clipShape(RoundedRectangle(cornerRadius: Constants.pictureCornerRadius))
         }
     }
 }

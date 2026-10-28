@@ -31,22 +31,6 @@ struct ProfileCountersView: View {
     }
 }
 
-struct ProfileCounter {
-    var value: Int
-    fileprivate var text: LocalizedStringKey
-
-    init(value: Int?, text: (Int) -> LocalizedStringKey) {
-        self.value = value ?? 0
-
-        // Values above 1000 will use abbreviated notation
-        // like 1.2K or 2M.
-        // We want to always use the plural form with
-        // such values, so we pass 1000 for them for selecting
-        // the right localization key.
-        self.text = text(min(self.value, 1000))
-    }
-}
-
 private func formatCounter(_ n: Int) -> String {
     // We want to use locale-specific decimal separators,
     // but always use the abbreviations from the English locale, like 12K, 3M.

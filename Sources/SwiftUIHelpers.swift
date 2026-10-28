@@ -83,14 +83,6 @@ extension View {
             }
         }
     }
-
-    func draggableAsURL(_ url: URL) -> some View {
-        if #available(iOS 16.0, *) {
-            return draggable(url)
-        } else {
-            return self
-        }
-    }
 }
 
 extension View {
@@ -101,22 +93,6 @@ extension View {
 #else
         self
 #endif
-    }
-}
-
-extension View {
-    func listRowSeparatorLeadingInset(_ inset: CGFloat?) -> some View {
-        if #available(iOS 16.0, *) {
-            return alignmentGuide(.listRowSeparatorLeading) { d in
-                inset ?? d[.listRowSeparatorLeading]
-            }
-        } else {
-            return introspect(.listCell, on: .iOS(.v15)) { cell in
-                if let inset {
-                    cell.separatorInset.left = inset
-                }
-            }
-        }
     }
 }
 
@@ -179,6 +155,20 @@ extension ToolbarContent {
             return sharedBackgroundVisibility(.hidden)
         } else {
             return self
+        }
+    }
+}
+
+extension Binding {
+    @MainActor
+    init<Object: AnyObject>(
+        _ object: Object,
+        keyPath: ReferenceWritableKeyPath<Object, Value>
+    ) {
+        self.init {
+            object[keyPath: keyPath]
+        } set: { newValue in
+            object[keyPath: keyPath] = newValue
         }
     }
 }

@@ -14,6 +14,30 @@ struct RGBAColor: Hashable {
     var projectedValue: RGBAColor {
         self
     }
+
+    var uiColor: UIColor {
+        UIColor(
+            red: CGFloat(red),
+            green: CGFloat(green),
+            blue: CGFloat(blue),
+            alpha: CGFloat(alpha),
+        )
+    }
+
+    var cgColor: CGColor {
+        CGColor(
+            red: CGFloat(red),
+            green: CGFloat(green),
+            blue: CGFloat(blue),
+            alpha: CGFloat(alpha),
+        )
+    }
+
+    func withAlpha(_ alpha: Double) -> RGBAColor {
+        var copy = self
+        copy.alpha = alpha
+        return copy
+    }
 }
 
 extension RGBAColor: _ExpressibleByColorLiteral {

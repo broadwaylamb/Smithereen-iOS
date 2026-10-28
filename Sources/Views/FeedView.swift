@@ -1,21 +1,12 @@
-import Prefire
 import SwiftUI
+import Combine
 
 struct FeedView: View {
     @ObservedObject var viewModel: FeedViewModel
 
-    @EnvironmentObject private var errorObserver: ErrorObserver
-
     @EnvironmentObject private var palette: PaletteHolder
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var composePostShown = false
-
-    private func refreshFeed() async {
-        await errorObserver.runCatching {
-            try await viewModel.update()
-        }
-    }
 
     var body: some View {
         FeedViewControllerAdaptor(viewModel: viewModel)
@@ -36,16 +27,9 @@ struct FeedView: View {
                     "New Post",
                     placeholder: "What's new?",
                     viewModel: viewModel.createComposePostViewModel(
-                        errorObserver: errorObserver,
                         isShown: $composePostShown,
                     ),
                 )
-            }
-            .task {
-                await refreshFeed()
-            }
-            .refreshable {
-                await refreshFeed()
             }
             .background(palette.feedBackground)
             .colorScheme(.light)
@@ -54,45 +38,83 @@ struct FeedView: View {
 
 private final class FeedViewController: UICollectionViewController {
     private let viewModel: FeedViewModel
-
-    var refresh: RefreshAction?
+    private let palette: PaletteHolder
+    var roundProfilePictures = AppStorageKey.roundProfilePictures.defaultValue
+    var environment: EnvironmentValues
 
     private let topRefreshControl = UIRefreshControl()
 
+    private var cancellables = Set<AnyCancellable>()
+
+    private nonisolated static func backgroundInsets(
+        traitCollection: UITraitCollection,
+        sectionIndex: Int,
+    ) -> NSDirectionalEdgeInsets {
+        let isWide = traitCollection.horizontalSizeClass == .regular
+        return NSDirectionalEdgeInsets(
+            top: isWide && sectionIndex == 0 ? 16 : 0,
+            leading: isWide ? 24 : 0,
+            bottom: isWide ? 13 : 2, // Inter-section spacing
+            trailing: isWide ? 24 : 0,
+        )
+    }
+
+    private nonisolated static func sectionContentInsets(
+        traitCollection: UITraitCollection,
+        sectionIndex: Int,
+    ) -> NSDirectionalEdgeInsets {
+        var insets = backgroundInsets(
+            traitCollection: traitCollection,
+            sectionIndex: sectionIndex
+        )
+        if traitCollection.horizontalSizeClass != .regular {
+            insets.bottom += 11
+        }
+        return insets
+    }
+
     private static func createLayout() -> UICollectionViewCompositionalLayout {
-        UICollectionViewCompositionalLayout { _, layoutEnv in
+        let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
             let itemLayoutSize = NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1),
                 heightDimension: .estimated(100),
             )
             let item = NSCollectionLayoutItem(layoutSize: itemLayoutSize)
-            item.contentInsets = .zero
-            let isWide = layoutEnv.traitCollection.horizontalSizeClass == .regular
-            item.contentInsets = NSDirectionalEdgeInsets(
-                top: 0,
-                leading: isWide ? 24 : 0,
-                bottom: 0,
-                trailing: isWide ? 24 : 0,
-            )
             let group = NSCollectionLayoutGroup.vertical(
                 layoutSize: itemLayoutSize,
                 subitems: [item],
             )
             let section = NSCollectionLayoutSection(group: group)
-            section.contentInsets = NSDirectionalEdgeInsets(
-                top: isWide ? 16 : 0,
-                leading: 0,
-                bottom: 0,
-                trailing: 0,
+
+            let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
+                .background(elementKind: .feedSectionBackgroundView)
+
+            sectionBackgroundDecoration.contentInsets = backgroundInsets(
+                traitCollection: layoutEnv.traitCollection,
+                sectionIndex: sectionIndex
             )
-            section.interGroupSpacing = isWide ? 13 : 2
+            section.decorationItems = [sectionBackgroundDecoration]
+
+            section.contentInsets = sectionContentInsets(
+                traitCollection: layoutEnv.traitCollection,
+                sectionIndex: sectionIndex,
+            )
             return section
         }
+        layout.registerDecorationView(ofKind: .feedSectionBackgroundView)
+        return layout
     }
 
-    init(viewModel: FeedViewModel) {
+    init(
+        viewModel: FeedViewModel,
+        palette: PaletteHolder,
+        environment: EnvironmentValues,
+    ) {
         self.viewModel = viewModel
-        super.init(collectionViewLayout: Self.createLayout())
+        self.palette = palette
+        self.environment = environment
+        let layout = Self.createLayout()
+        super.init(collectionViewLayout: layout)
         topRefreshControl
             .addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
     }
@@ -105,59 +127,73 @@ private final class FeedViewController: UICollectionViewController {
         super.viewDidLoad()
         collectionView.prefetchDataSource = self
         collectionView.backgroundColor = nil
-        collectionView.registerReuseIdentifier(.post)
+        collectionView.registerCellIdentifiersForFeedDisplayItems()
         collectionView.refreshControl = topRefreshControl
+
+        viewModel.$posts.sink { [weak self] _ in
+            self?.collectionView.reloadData() // FIXME: reloadData is bad!
+        }.store(in: &cancellables)
+        viewModel.update(userInitiated: false)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        viewModel.update(userInitiated: false)
     }
 
     @objc private func pullToRefresh() {
-        Task {
-            await refresh?.callAsFunction()
-            topRefreshControl.endRefreshing()
+        viewModel.update(userInitiated: true) {
+            self.topRefreshControl.endRefreshing()
         }
+    }
+
+    private func displayItem(
+        forIndexPath indexPath: IndexPath,
+    ) -> FeedDisplayItem {
+        let postViewModel = viewModel.posts[indexPath.section]
+        return postViewModel.displayItems[indexPath.item]
+    }
+
+    private var cellFactory: FeedCellFactory {
+        FeedCellFactory(
+            palette: palette,
+            environment: environment,
+            roundProfilePictures: roundProfilePictures,
+            traitCollection: traitCollection,
+        )
+    }
+
+    private func computeCellWidth(at indexPath: IndexPath) -> CGFloat {
+        let insets = Self.backgroundInsets(
+            traitCollection: traitCollection,
+            sectionIndex: indexPath.section,
+        )
+        return collectionView.bounds.width - insets.leading - insets.trailing
     }
 
     // MARK: UICollectionViewDataSource
 
     override func numberOfSections(in collectionView: UICollectionView) -> Int {
-        return 1
+        return viewModel.posts.count
     }
 
     override func collectionView(
         _ collectionView: UICollectionView,
         numberOfItemsInSection section: Int,
     ) -> Int {
-        return viewModel.posts.count
+        viewModel.posts[section].displayItems.count
     }
 
     override func collectionView(
         _ collectionView: UICollectionView,
         cellForItemAt indexPath: IndexPath,
     ) -> UICollectionViewCell {
-        let cell = collectionView.dequeueReusableCell(
-            withReuseIdentifier: .post,
-            for: indexPath
+        self.collectionView(collectionView, prefetchItemsAt: [indexPath])
+        return cellFactory.dequeueReusableCell(
+            in: self,
+            at: indexPath,
+            displayItemSelector: self.displayItem(forIndexPath:)
         )
-
-        let postViewModel = viewModel.posts[indexPath.item]
-
-        cell.contentConfiguration =
-            UIHostingConfigurationPolyfill(parentViewController: self) {
-                if traitCollection.horizontalSizeClass == .regular {
-                    RegularPostView(viewModel: postViewModel)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .shadow(
-                            color: Color(#colorLiteral(red: 0.8445754647, green: 0.8591627479, blue: 0.8676676154, alpha: 1)),
-                            radius: 0,
-                            x: 0,
-                            y: 1,
-                        )
-                } else {
-                    CompactPostView(viewModel: postViewModel)
-                }
-            }
-            .margins(.all, 0)
-
-        return cell
     }
 }
 
@@ -166,42 +202,54 @@ extension FeedViewController: UICollectionViewDataSourcePrefetching {
         _ collectionView: UICollectionView,
         prefetchItemsAt indexPaths: [IndexPath]
     ) {
-        // TODO
+        for indexPath in indexPaths {
+            cellFactory.prefetchDisplayItem(displayItem(forIndexPath: indexPath)) {
+                computeCellWidth(at: indexPath)
+            }
+        }
     }
 
     func collectionView(
         _ collectionView: UICollectionView,
         cancelPrefetchingForItemsAt indexPaths: [IndexPath]
     ) {
-        // TODO
+        for indexPath in indexPaths {
+            displayItem(forIndexPath: indexPath).cancelPrefetching()
+        }
     }
-}
-
-extension CellReuseIdentifier<UICollectionViewCell> {
-    static let post = Self(rawValue: "post")
 }
 
 private struct FeedViewControllerAdaptor: UIViewControllerRepresentable {
     @ObservedObject var viewModel: FeedViewModel
+    @EnvironmentObject var palette: PaletteHolder
+    @AppStorage(.roundProfilePictures) var roundProfilePictures
 
     func makeUIViewController(context: Context) -> FeedViewController {
-        return FeedViewController(viewModel: viewModel)
+        FeedViewController(
+            viewModel: viewModel,
+            palette: palette,
+            environment: context.environment,
+        )
     }
 
     func updateUIViewController(
         _ uiViewController: FeedViewController,
         context: Context
     ) {
-        uiViewController.refresh = context.environment.refresh
-        // FIXME: reloadData is bad
-        uiViewController.collectionView.reloadData()
+        uiViewController.environment = context.environment
+        uiViewController.roundProfilePictures = roundProfilePictures
     }
 }
 
 
 #Preview {
     let api = MockApi()
-    let vm = FeedViewModel(api: api, db: try! .createInMemory())
+    let errorObserver = ErrorObserver()
+    let vm = FeedViewModel(
+        api: api,
+        db: try! .createInMemory(),
+        errorObserver: errorObserver,
+    )
     FeedView(viewModel: vm)
         .environmentObject(PaletteHolder())
         .environmentObject(ErrorObserver())

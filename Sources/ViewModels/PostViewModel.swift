@@ -19,17 +19,64 @@ final class PostViewModel: ObservableObject, Identifiable {
     // periphery:ignore
     private var authorsObservation: AnyDatabaseCancellable?
 
-    init(
+    private(set) var displayItems: [FeedDisplayItem] = []
+
+    typealias ParsedTextCache =
+        ArrayBasedDictionary<WallPostID, [RichText.FlattenedBlock]>
+
+    /// This cache is only repopulated whenever the post content changes
+    private(set) var parsedTextCache: ParsedTextCache
+
+    private init(
         api: any APIService,
         db: SmithereenDatabase,
         post: WallPost,
         profiles: [User],
+        parsedText: ParsedTextCache,
     ) {
         self.id = post.id
         self.api = api
         self.db = db
         self.post = post
+        self.parsedTextCache = parsedText
         update(from: post, profiles: profiles)
+    }
+
+    nonisolated static func create<Posts: Sequence<WallPost>>(
+        api: any APIService,
+        db: SmithereenDatabase,
+        posts: Posts,
+        profiles: [User],
+    ) async -> [PostViewModel] {
+        let postsWithRenderedTexts = posts.map {
+            // These expensive operations must run off the main thread!
+            let parsedText = parseText(topLevelPost: $0)
+            return ($0, parsedText)
+        }
+        return await MainActor.run {
+            postsWithRenderedTexts.map { (post, parsedText) in
+                PostViewModel(
+                    api: api,
+                    db: db,
+                    post: post,
+                    profiles: profiles,
+                    parsedText: parsedText,
+                )
+            }
+        }
+    }
+
+    /// This function is computationally expensive and must be run off the main thread.
+    private static nonisolated func parseText(
+        topLevelPost: WallPost,
+    ) -> ParsedTextCache {
+        assertBackgrounThread()
+        return ParsedTextCache(
+            topLevelPost.selfAndReposts.compactMap { post in
+                guard let text = post.text else { return nil }
+                return (post.id, RichText(html: text).flattened())
+            }
+        )
     }
 
     private func observeAuthors(_ post: WallPost) {
@@ -59,6 +106,47 @@ final class PostViewModel: ObservableObject, Identifiable {
         let authorIDs = post.authorIDs
         setAuthors(profiles.filter { authorIDs.contains($0.id) })
         observeAuthors(post)
+
+        displayItems.removeAll()
+
+        func appendSinglePost(_ post: WallPost, kind: PostKind) {
+            let author = getAuthor(post.id)
+            displayItems.append(
+                .header(
+                    Unowned(self),
+                    kind,
+                    AsyncImageViewModel(sizes: author.profilePictureSizes),
+                )
+            )
+            if let textBlocks = parsedTextCache[post.id] {
+                for textBlock in textBlocks {
+                    displayItems.append(.textBlock(kind, textBlock))
+                }
+            }
+            if let mediaGrid = MediaGridViewModel.create(post.attachments) {
+                displayItems.append(.mediaGrid(kind, mediaGrid))
+            }
+            // TODO: Audio
+            // TODO: Polls
+        }
+
+        appendSinglePost(post, kind: .regular)
+        for (level, repost) in (post.repostHistory ?? []).enumerated() {
+            appendSinglePost(
+                repost,
+                kind: .repost(
+                    RepostInfo(
+                        level: level,
+                        isMastodonStyle: level == 0 && isMastodonStyleRepost,
+                        repostedPostID: repost.id,
+                        entity: .post // TODO: Specify the actual entity
+                    )
+                )
+            )
+        }
+        if displayCommentButton || displayLikeButton || displayRepostButton {
+            displayItems.append(.footer(Unowned(self)))
+        }
     }
 
     var originalPostURL: URL {
@@ -78,7 +166,7 @@ final class PostViewModel: ObservableObject, Identifiable {
     }
 
     var canRepost: Bool {
-        post.postForInteractions.likes?.canLike ?? false
+        post.postForInteractions.reposts?.canRepost ?? false
     }
 
     var displayRepostButton: Bool {
@@ -91,17 +179,6 @@ final class PostViewModel: ObservableObject, Identifiable {
 
     var displayLikeButton: Bool {
         canLike || (post.postForInteractions.likes?.count ?? 0) > 0
-    }
-
-    var repostIDs: [WallPostID] {
-        post.repostHistory?.map(\.id) ?? []
-    }
-
-    func hasContent(postID: WallPostID? = nil) -> Bool {
-        let post = getPostIncludingReposted(postID)
-        let hasText = !(post.text?.isEmpty ?? true)
-        let hasAttachments = !(post.attachments?.isEmpty ?? true)
-        return hasText || hasAttachments
     }
 
     var isMastodonStyleRepost: Bool {
@@ -150,16 +227,10 @@ final class PostViewModel: ObservableObject, Identifiable {
         guard let postID = postID else {
             return post
         }
-        if postID == post.id {
-           return post
-        } else {
-            for repost in self.post.repostHistory ?? [] {
-                if postID == repost.id {
-                    return repost
-                }
-            }
+        guard let post = post.selfAndReposts[postID] else {
+            fatalError("Post with ID \(postID) not found among reposts of \(id)")
         }
-        fatalError("Post with ID \(postID) not found among reposts of \(id)")
+        return post
     }
 
     func getPostDate(postID: WallPostID? = nil) -> String {
@@ -179,18 +250,6 @@ final class PostViewModel: ObservableObject, Identifiable {
         case nil:
             return formattedDate
         }
-    }
-
-    func getText(postID: WallPostID? = nil) -> RichText {
-        // TODO: Cache parsed HTML?
-        getPostIncludingReposted(postID)
-            .text
-            .map(RichText.init(html:))
-            ?? RichText()
-    }
-
-    func getAttachments(postID: WallPostID? = nil) -> [Attachment] {
-        getPostIncludingReposted(postID).attachments ?? []
     }
 
     func like() {
@@ -246,30 +305,6 @@ final class PostViewModel: ObservableObject, Identifiable {
     }
 }
 
-extension WallPost {
-    var postForInteractions: WallPost {
-        if isMastodonStyleRepost == true {
-            return repostHistory?.first ?? self
-        } else {
-            return self
-        }
-    }
-
-    var authorIDs: [UserID] {
-        var r = [UserID]()
-        r.reserveCapacity(1 + (repostHistory?.count ?? 0))
-        if let userID = fromID.userID {
-            r.append(userID)
-        }
-        for repost in repostHistory ?? [] {
-            if let userID = repost.fromID.userID {
-                r.append(userID)
-            }
-        }
-        return r.distinct()
-    }
-}
-
 extension User {
     func toPostAuthor() -> PostAuthor {
         PostAuthor(
@@ -278,14 +313,16 @@ extension User {
             profilePictureSizes: squareProfilePictureSizes,
         )
     }
+}
 
-    var squareProfilePictureSizes: ImageSizes {
-        var sizes = ImageSizes()
-        sizes.append(size: 50, url: photo50)
-        sizes.append(size: 100, url: photo100)
-        sizes.append(size: 200, url: photo200)
-        sizes.append(size: 400, url: photo400)
-        sizes.append(size: .infinity, url: photoMax)
-        return sizes
+extension WallPost {
+    var selfAndReposts: LinearDictionaryWithClosureBasedKeySelector<
+        WallPostID,
+        some Sequence<WallPost>,
+    > {
+        .init(
+            ConcatenatedSequence(CollectionOfOne(self), repostHistory ?? []),
+            keySelector: \.id
+        )
     }
 }

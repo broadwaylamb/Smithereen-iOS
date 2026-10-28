@@ -27,6 +27,8 @@ enum Constants {
 
     static let bugReportEmail = Bundle.main
         .object(forInfoDictionaryKey: "SMITHEREEN_BUG_REPORT_EMAIL") as! String
+
+    static let pictureCornerRadius: CGFloat = 2.5
 }
 
 extension Permission {

@@ -7,6 +7,7 @@ final class RootViewModel: ObservableObject {
     let api: any APIService
     let db: SmithereenDatabase
     let feedViewModel: FeedViewModel
+    let errorObserver = ErrorObserver()
 
     @Published private var currentUser: User?
 
@@ -16,7 +17,7 @@ final class RootViewModel: ObservableObject {
     init(api: any APIService, db: SmithereenDatabase) {
         self.api = api
         self.db = db
-        self.feedViewModel = FeedViewModel(api: api, db: db)
+        self.feedViewModel = FeedViewModel(api: api, db: db, errorObserver: errorObserver)
         currentUser = try? db.getUser(nil)
         let currentUserID = db.currentUserID
         currentUserObservation = db

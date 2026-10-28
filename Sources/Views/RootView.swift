@@ -34,8 +34,17 @@ struct RootView: View {
     var body: some View {
         SMSlideableMenuView {
             SMSideMenuItem(value: .profile) {
-                UserProfileView(userID: nil, api: api, db: db)
-                    .commonNavigationDestinations(api: api, db: db)
+                UserProfileView(
+                    userID: nil,
+                    api: api,
+                    db: db,
+                    errorObserver: errorObserver
+                )
+                .commonNavigationDestinations(
+                    api: api,
+                    db: db,
+                    errorObserver: errorObserver
+                )
             } label: {
                 Label {
                     Text(verbatim: viewModel.profileRowTitle)
@@ -48,7 +57,11 @@ struct RootView: View {
             SMSideMenuItem("Friends", icon: .friends, value: .friends) {
                 FriendsView(db: db)
                     .navigationTitle("Friends")
-                    .commonNavigationDestinations(api: api, db: db)
+                    .commonNavigationDestinations(
+                        api: api,
+                        db: db,
+                        errorObserver: errorObserver
+                    )
             }
 
             SMSideMenuItem("News", icon: .news, value: .news) {
@@ -57,6 +70,7 @@ struct RootView: View {
                     .commonNavigationDestinations(
                         api: api,
                         db: db,
+                        errorObserver: errorObserver
                     )
             }
 
@@ -100,9 +114,15 @@ extension View {
     func commonNavigationDestinations(
         api: APIService,
         db: SmithereenDatabase,
+        errorObserver: ErrorObserver,
     ) -> some View {
         navigationDestinationPolyfill(for: UserProfileNavigationItem.self) { item in
-            UserProfileView(userID: item.userID, api: api, db: db)
+            UserProfileView(
+                userID: item.userID,
+                api: api,
+                db: db,
+                errorObserver: errorObserver,
+            )
         }
     }
 }

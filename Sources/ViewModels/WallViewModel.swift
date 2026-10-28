@@ -6,24 +6,31 @@ final class WallViewModel: ObservableObject {
     let api: any APIService
     let db: SmithereenDatabase
     let ownerID: ActorID?
+    let errorObserver: ErrorObserver
 
     @Published private var posts: [PostViewModel] = []
 
-    @Published var wallMode: User.WallMode
+    @Published var wallMode: User.WallMode {
+        didSet {
+            update()
+        }
+    }
 
     init(
         api: any APIService,
         db: SmithereenDatabase,
         ownerID: ActorID?,
         wallMode: User.WallMode,
+        errorObserver: ErrorObserver,
     ) {
         self.api = api
         self.db = db
         self.ownerID = ownerID
         self.wallMode = wallMode
+        self.errorObserver = errorObserver
     }
 
-    func reload() async throws {
+    private func doUpdate() async throws {
         let filter: Wall.Get.Filter
         switch wallMode {
         case .owner:
@@ -41,15 +48,26 @@ final class WallViewModel: ObservableObject {
             )
         )
         try db.cacheUsers(wall.profiles)
-        withAnimation(.easeIn) {
-            posts = wall.map {
-                PostViewModel(
-                    api: api,
-                    db: db,
-                    post: $0,
-                    profiles: wall.profiles,
-                )
+        let viewModels = await PostViewModel.create(
+            api: api,
+            db: db,
+            posts: wall.items,
+            profiles: wall.profiles,
+        )
+
+        await MainActor.run {
+            withAnimation(.easeIn) {
+                posts = viewModels
             }
+        }
+    }
+
+    func update(completion: (() -> Void)? = nil) {
+        Task {
+            await errorObserver.runCatching {
+                try await self.doUpdate()
+            }
+            completion?()
         }
     }
 
