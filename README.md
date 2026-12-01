@@ -1,5 +1,11 @@
 # Smithereen iOS app
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/images/no-ai/dark-plain-no-ai-notice-transparent.png">
+  <source media="(prefers-color-scheme: light)" srcset=".github/images/no-ai/plain-no-ai-notice-transparent.png">
+  <img alt="Made by humans. No generative AI was used in the creation of this work." src=".github/images/no-ai/plain-no-ai-notice-transparent.png">
+</picture>
+
 ### Building
 1. Create the `DeveloperSettings.xcconfig` file in the project root and put the following
    there:
