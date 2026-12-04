@@ -28,8 +28,10 @@ extension TechnicalError where Self: LocalizedError {
 }
 
 extension [any CodingKey] {
+    /// Renders the coding path using the
+    /// [JSONPath](https://en.wikipedia.org/wiki/JSONPath) notation.
     func render() -> String {
-        var r = "<root>"
+        var r = "$"
         for key in self {
             if let int = key.intValue {
                 r += "[\(int)]"
