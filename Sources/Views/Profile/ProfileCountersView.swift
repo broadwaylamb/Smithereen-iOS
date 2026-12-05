@@ -41,6 +41,7 @@ struct ProfileCountersView: View {
                 Spacer(minLength: 0).layoutPriority(1)
             }
         }
+        .padding(.vertical, 10)
         // Fixing an iOS 16 bug when ScrollView nested inside a refreshable List
         // becomes itself refreshable.
         .environment(\EnvironmentValues.refresh as! WritableKeyPath<_, _>, nil)

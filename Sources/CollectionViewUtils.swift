@@ -30,6 +30,18 @@ extension UICollectionView {
         }
     }
 
+    func registerSupplementaryView<each View: UICollectionReusableView>(
+        ofKind kinds: repeat (CollectionViewDecorationKind<each View>, CellReuseIdentifier<each View>)
+    ) {
+        for (kind, reuseIdentifier) in repeat each kinds {
+            register(
+                type(of: kind).View.self,
+                forSupplementaryViewOfKind: kind.rawValue,
+                withReuseIdentifier: reuseIdentifier.rawValue,
+            )
+        }
+    }
+
     func dequeueReusableCell<Cell: UICollectionViewCell>(
         withReuseIdentifier reuseIdentifier: CellReuseIdentifier<Cell>,
         for indexPath: IndexPath,
@@ -39,17 +51,32 @@ extension UICollectionView {
             for: indexPath
         ) as! Cell
     }
+
+    func dequeueReusableSupplementaryView<View: UICollectionReusableView>(
+        ofKind kind: CollectionViewDecorationKind<View>,
+        withReuseIdentifier reuseIdentifier: CellReuseIdentifier<View>,
+        for indexPath: IndexPath,
+    ) -> View {
+        dequeueReusableSupplementaryView(
+            ofKind: kind.rawValue,
+            withReuseIdentifier: reuseIdentifier.rawValue,
+            for: indexPath,
+        ) as! View
+    }
 }
 
-struct CollectionViewDecorationKind<View: UIView>: RawRepresentable {
+struct CollectionViewDecorationKind<T: UIView>: RawRepresentable {
+    typealias View = T
     var rawValue: String
 }
 
 extension UICollectionViewLayout {
-    func registerDecorationView<View: UICollectionReusableView>(
-        ofKind kind: CollectionViewDecorationKind<View>
+    func registerDecorationView<each View: UICollectionReusableView>(
+        ofKind kinds: repeat CollectionViewDecorationKind<each View>
     ) {
-        register(View.self, forDecorationViewOfKind: kind.rawValue)
+        for kind in repeat each kinds {
+            register(type(of: kind).View.self, forDecorationViewOfKind: kind.rawValue)
+        }
     }
 }
 

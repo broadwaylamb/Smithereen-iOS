@@ -75,20 +75,6 @@ private final class FeedViewController: UICollectionViewController {
         )
     }
 
-    private nonisolated static func sectionContentInsets(
-        traitCollection: UITraitCollection,
-        sectionIndex: Int,
-    ) -> NSDirectionalEdgeInsets {
-        var insets = backgroundInsets(
-            traitCollection: traitCollection,
-            sectionIndex: sectionIndex
-        )
-        if traitCollection.horizontalSizeClass != .regular {
-            insets.bottom += 11
-        }
-        return insets
-    }
-
     private static func createLayout() -> UICollectionViewCompositionalLayout {
         let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
             let itemLayoutSize = NSCollectionLayoutSize(
@@ -111,13 +97,12 @@ private final class FeedViewController: UICollectionViewController {
             )
             section.decorationItems = [sectionBackgroundDecoration]
 
-            section.contentInsets = sectionContentInsets(
-                traitCollection: layoutEnv.traitCollection,
-                sectionIndex: sectionIndex,
-            )
+            section.contentInsets = sectionBackgroundDecoration.contentInsets
             return section
         }
-        layout.registerDecorationView(ofKind: .feedSectionBackgroundView)
+        layout.registerDecorationView(
+            ofKind: CollectionViewDecorationKind.feedSectionBackgroundView
+        )
         return layout
     }
 

@@ -44,6 +44,7 @@ struct UserProfileView: View {
 
     var body: some View {
         ProfileViewControllerAdaptor(viewModel: viewModel, wallViewModel: wallViewModel)
+            .ignoresSafeArea()
             .colorScheme(.light)
             .navigationTitle(Text(verbatim: viewModel.firstName))
             .navigationBarStyleSmithereen()
@@ -58,32 +59,50 @@ private final class ProfileViewController: UICollectionViewController {
     var roundProfilePictures = AppStorageKey.roundProfilePictures.defaultValue
     var environment: EnvironmentValues
 
-    private static func createLayout() -> UICollectionViewCompositionalLayout {
+    private static func createLayout(
+        _ viewModel: UserProfileViewModel,
+        _ wallViewModel: WallViewModel,
+    ) -> UICollectionViewCompositionalLayout {
         let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
-            let itemLayoutSize = NSCollectionLayoutSize(
-                widthDimension: .fractionalWidth(1),
-                heightDimension: .estimated(100),
+            var configuration =
+                UICollectionLayoutListConfiguration(appearance: .grouped)
+            configuration.itemSeparatorHandler = { indexPath, separatorConfiguration in
+                var newConf = separatorConfiguration
+                if indexPath.section == 0 && indexPath.item < viewModel.displayItems.count - 1 {
+                    newConf.bottomSeparatorInsets = NSDirectionalEdgeInsets(
+                        top: 0,
+                        leading: 7,
+                        bottom: 0,
+                        trailing: 0,
+                    )
+                }
+                if indexPath.section > 1 &&
+                    indexPath.item < wallViewModel.filteredPosts[indexPath.section - 2].displayItems.count - 1 {
+                    newConf.bottomSeparatorVisibility = .hidden
+                }
+                return newConf
+            }
+
+            let section = NSCollectionLayoutSection.list(
+                using: configuration,
+                layoutEnvironment: layoutEnv
             )
-            let item = NSCollectionLayoutItem(layoutSize: itemLayoutSize)
-            let group = NSCollectionLayoutGroup.vertical(
-                layoutSize: itemLayoutSize,
-                subitems: [item],
-            )
-            let section = NSCollectionLayoutSection(group: group)
+
+            section.contentInsets = .zero
+            if sectionIndex == 1 {
+                // Spacing between the header and the wall mode selector
+                section.contentInsets.top = 19
+            }
 
             let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
                 .background(elementKind: .feedSectionBackgroundView)
 
-            sectionBackgroundDecoration.contentInsets = NSDirectionalEdgeInsets(
-                top: 0,
-                leading: 0,
-                bottom: 0,
-                trailing: 0,
-            )
+            sectionBackgroundDecoration.contentInsets = section.contentInsets
             section.decorationItems = [sectionBackgroundDecoration]
+
             return section
         }
-        layout.registerDecorationView(ofKind: .feedSectionBackgroundView)
+        layout.registerDecorationView(ofKind: CollectionViewDecorationKind.feedSectionBackgroundView)
         return layout
     }
 
@@ -97,7 +116,7 @@ private final class ProfileViewController: UICollectionViewController {
         self.wallViewModel = wallViewModel
         self.palette = palette
         self.environment = environment
-        super.init(collectionViewLayout: Self.createLayout())
+        super.init(collectionViewLayout: Self.createLayout(viewModel, wallViewModel))
     }
 
     required init?(coder: NSCoder) {
@@ -195,6 +214,7 @@ private final class ProfileViewController: UICollectionViewController {
                             ageAndPlace: viewModel.ageAndPlace,
                         )
                     }
+                    .margins(.all, 0)
                 return cell
             case .counters(let counters):
                 let cell = collectionView.dequeueReusableCell(
@@ -205,6 +225,7 @@ private final class ProfileViewController: UICollectionViewController {
                     UIHostingConfigurationPolyfill(parentViewController: self) {
                         ProfileCountersView(counters: counters)
                     }
+                    .margins(.all, 0)
                 return cell
             }
         case 1:
@@ -223,8 +244,8 @@ private final class ProfileViewController: UICollectionViewController {
                             ),
                         selectedMode: Binding(wallViewModel, keyPath: \.wallMode),
                     )
-                    .padding(.vertical, 8)
                 }
+                .margins(.all, 0)
             return cell
         default:
             return postCellFactory.dequeueReusableCell(

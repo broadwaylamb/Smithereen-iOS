@@ -23,13 +23,14 @@ struct UserProfileHeaderView: View {
     var ageAndPlace: LocalizedStringKey?
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            ProfilePictureView(profilePicture: profilePicture)
-            ProfileHeaderInfoView(
-                title: fullName,
-                subheading: onlineOrLastSeen,
-                additionalInfo: ageAndPlace,
-            )
+        GenericProfileHeaderView(
+            profilePicture: profilePicture,
+            title: fullName,
+            subheading: onlineOrLastSeen,
+            additionalInfo: ageAndPlace,
+        ) { profilePictureView, headerInfoView in
+            profilePictureView
+            headerInfoView
         }
     }
 }
@@ -41,14 +42,39 @@ struct GroupProfileHeaderView: View {
     var place: LocalizedStringKey?
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            ProfileHeaderInfoView(
-                title: name,
-                subheading: groupKind,
-                additionalInfo: place,
-            )
-            ProfilePictureView(profilePicture: profilePicture)
+        GenericProfileHeaderView(
+            profilePicture: profilePicture,
+            title: name,
+            subheading: groupKind,
+            additionalInfo: place,
+        ) { profilePictureView, headerInfoView in
+            headerInfoView
+            profilePictureView
         }
+    }
+}
+
+private struct GenericProfileHeaderView<Content: View>: View {
+    var profilePicture: ImageSizes
+    var title: String
+    var subheading: LocalizedStringKey?
+    var additionalInfo: LocalizedStringKey?
+
+    @ViewBuilder
+    var content: (ProfilePictureView, ProfileHeaderInfoView) -> Content
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            content(
+                ProfilePictureView(profilePicture: profilePicture),
+                ProfileHeaderInfoView(
+                    title: title,
+                    subheading: subheading,
+                    additionalInfo: additionalInfo,
+                )
+            )
+        }
+        .padding(EdgeInsets(top: 10, leading: 7, bottom: 14, trailing: 7))
     }
 }
 
@@ -106,7 +132,6 @@ private struct ProfileHeaderInfoView: View {
             Text("Information", comment: "User/group profile info button label")
         )
         .buttonStyle(.borderless)
-        .tint(nil)
     }
 }
 

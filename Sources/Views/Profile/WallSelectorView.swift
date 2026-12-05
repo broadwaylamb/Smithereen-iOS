@@ -83,6 +83,17 @@ struct WallSelectorView: View {
         }
     }
 
+    private func ownPostsButton(
+        firstNameGenitive: String,
+        shortTitle: LocalizedStringKey,
+    ) -> some View {
+        buttonThatFits(
+            longTitle: "\(firstNameGenitive)'s posts",
+            shortTitle: shortTitle,
+            mode: .owner
+        )
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             switch actor {
@@ -91,16 +102,14 @@ struct WallSelectorView: View {
                 button("My posts", mode: .owner)
             case .user(let firstNameGenitive, canSeeAllPosts: true):
                 button("All posts", mode: .all)
-                buttonThatFits(
-                    longTitle: "\(firstNameGenitive)'s posts",
+                ownPostsButton(
+                    firstNameGenitive: firstNameGenitive,
                     shortTitle: "Own posts",
-                    mode: .owner
                 )
             case .user(let firstNameGenitive, canSeeAllPosts: false):
-                buttonThatFits(
-                    longTitle: "\(firstNameGenitive)'s posts",
+                ownPostsButton(
+                    firstNameGenitive: firstNameGenitive,
                     shortTitle: "All posts",
-                    mode: .owner
                 )
             case .group:
                 button("All posts", mode: .all)
@@ -108,6 +117,7 @@ struct WallSelectorView: View {
         }
         .lineLimit(1)
         .tint(palette.profileCounterNumber)
+        .padding(7)
     }
 }
 

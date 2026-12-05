@@ -41,6 +41,7 @@ struct PostFooterView: View {
             CompactPostFooterView(viewModel: viewModel)
                 .padding(.horizontal, metrics.horizontalInset)
                 .padding(.top, 13)
+                .padding(.bottom, 11)
         }
     }
 }
