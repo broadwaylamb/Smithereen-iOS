@@ -114,6 +114,7 @@ struct WallSelectorView: View {
             case .group:
                 button("All posts", mode: .all)
             }
+            Spacer(minLength: 0)
         }
         .lineLimit(1)
         .tint(palette.profileCounterNumber)
