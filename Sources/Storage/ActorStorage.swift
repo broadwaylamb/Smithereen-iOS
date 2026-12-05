@@ -18,6 +18,7 @@ import SmithereenAPI
 
 enum ActorStorage {
     static let userFields: [User.Field] = [
+        .domain,
         .status,
         .url,
         .nickname,

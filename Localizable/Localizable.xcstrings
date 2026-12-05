@@ -1880,6 +1880,22 @@
         }
       }
     },
+    "Server: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер: %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер: %@"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "ru" : {

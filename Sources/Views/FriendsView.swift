@@ -63,9 +63,11 @@ private final class FriendsViewController
 
     var pushToNavigationStack: ((any Hashable) -> Void)?
     var roundProfilePictures: Bool = false
+    var palette: PaletteHolder
 
-    init(db: SmithereenDatabase) {
+    init(db: SmithereenDatabase, palette: PaletteHolder) {
         self.db = db
+        self.palette = palette
         var listConfiguration = UICollectionLayoutListConfiguration(appearance: .plain)
         listConfiguration.headerMode = .supplementary
         super.init(
@@ -133,6 +135,15 @@ private final class FriendsViewController
 
             var contentConfiguration = cell.defaultContentConfiguration()
             contentConfiguration.attributedText = NSAttributedString(attributedName)
+
+            if let domain = user.value.domain {
+                let s = String(localized: "Server: \(domain)")
+                contentConfiguration.secondaryAttributedText =
+                    NSAttributedString(
+                        string: s,
+                        attributes: [.foregroundColor : palette.palette.$grayText.uiColor],
+                    )
+            }
 
             contentConfiguration.imageProperties.cornerRadius = roundProfilePictures
                 ? profilePictureSize.width / 2
@@ -268,10 +279,11 @@ private final class FriendsViewController
 
 private struct FriendsViewAdapter: UIViewControllerRepresentable {
     let db: SmithereenDatabase
+    @EnvironmentObject private var palette: PaletteHolder
     @AppStorage(.roundProfilePictures) private var roundProfilePictures
 
     func makeUIViewController(context: Context) -> FriendsViewController {
-        return FriendsViewController(db: db)
+        return FriendsViewController(db: db, palette: palette)
     }
 
     func updateUIViewController(_ vc: FriendsViewController, context: Context) {
@@ -282,4 +294,5 @@ private struct FriendsViewAdapter: UIViewControllerRepresentable {
 
 #Preview("Friends") {
     FriendsView(db: try! .createInMemory())
+        .environmentObject(PaletteHolder())
 }
