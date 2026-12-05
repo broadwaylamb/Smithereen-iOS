@@ -54,6 +54,7 @@ struct FeedCellFactory {
                 ),
                 palette: palette,
                 traitCollection: traitCollection,
+                environment: environment,
             )
             return cell
         case .mediaGrid(let postKind, let mediaGridViewModel):

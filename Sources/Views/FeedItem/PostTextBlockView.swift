@@ -16,6 +16,8 @@
 
 import Combine
 import UIKit
+import SwiftUI
+import SmithereenAPI
 
 private let defaultBodyFont = UIFont
     .preferredFont(
@@ -30,6 +32,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
         var block: RichText.FlattenedBlock
         var previousItem: FeedDisplayItem
         var text: AttributedString
+        var environment: EnvironmentValues
 
         // https://en.wikipedia.org/wiki/Subscript_and_superscript#HTML
         fileprivate static let subscriptFontSizeMultiplier: CGFloat = 0.75
@@ -40,11 +43,13 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
             previousItem: FeedDisplayItem,
             palette: PaletteHolder,
             traitCollection: UITraitCollection,
+            environment: EnvironmentValues
         ) {
             self.postKind = postKind
             self.block = block
             self.previousItem = previousItem
             self.palette = palette
+            self.environment = environment
 
             // TODO: Move this work off the main thread, cache rendered text?
             let fontMetrics = UIFontMetrics(forTextStyle: .body)
@@ -82,6 +87,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
                 previousItem: previousItem,
                 palette: palette,
                 traitCollection: state.traitCollection,
+                environment: environment,
             )
         }
     }
@@ -107,11 +113,15 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
         return textView
     }()
 
+    private let linkTapGestureRecognizer = UITapGestureRecognizer()
+
     private var paletteSubscription: AnyCancellable?
 
     init(configuration: Configuration) {
         self.configuration = configuration
         super.init(frame: .zero)
+        linkTapGestureRecognizer.addTarget(self, action: #selector(linkTapped))
+        textView.addGestureRecognizer(linkTapGestureRecognizer)
         isOpaque = false
         configurationDidChange()
     }
@@ -132,11 +142,12 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
 
     private func configurationDidChange() {
         paletteSubscription = configuration.palette.$palette
-            .sink { [weak self] _ in
-                self?.paletteDidUpdate()
+            .sink { [weak self] palette in
+                self?.paletteDidUpdate(palette)
             }
         let isCodeBlock = configuration.block.isCodeBlock
-        textView.attributedText = NSAttributedString(configuration.text)
+        textView.attributedText =
+            try! NSAttributedString(configuration.text, including: \.smithereen)
         textView.textContainer.lineFragmentPadding = 0
         if isCodeBlock {
             codeBlockScrollView.addSubview(textView)
@@ -153,11 +164,32 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
             textView.textContainerInset = .zero
         }
         textView.textContainerInset = textContainerInset
+        paletteDidUpdate(configuration.palette.palette)
+    }
+
+    private func paletteDidUpdate(_ palette: Palette) {
+        textView.tintColor = palette.$accent.uiColor
         setNeedsDisplay()
     }
 
-    private func paletteDidUpdate() {
-        setNeedsDisplay()
+    @objc
+    private func linkTapped(_ sender: UITapGestureRecognizer) {
+        let tapLocation = sender.location(in: textView)
+        guard let textPosition = textView.closestPosition(to: tapLocation) else {
+            return
+        }
+        switch sender.state {
+        case .ended:
+            let attributes = textView.textStyling(at: textPosition, in: .forward)
+            let env = configuration.environment
+            if let userID = attributes?[.smithereenUserMention] as? UserID {
+                env.pushToNavigationStack(UserProfileNavigationItem(userID: userID))
+            } else if let url = attributes?[.link] as? URL {
+                env.openURL(url)
+            }
+        default:
+            break
+        }
     }
 
     private var metrics: FeedViewMetrics {

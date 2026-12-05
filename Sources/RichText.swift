@@ -150,7 +150,8 @@ private final class Parser: HTMLParserDelegate {
             stripLeadingWhitespace = true
         case "a":
             linkURL = attributes["href"].flatMap(URL.init)
-            if attributes["class"] == "mention" {
+            let classes = attributes["class"]?.split(separator: " ") ?? []
+            if classes.contains("mention") {
                 mentionedUserID = attributes["data-user-id"]
                     .flatMap(UserID.RawValue.init)
                     .map(UserID.init)
@@ -356,9 +357,12 @@ extension AttributedString {
                         attributes: newAttributes,
                         subscriptDepth: subscriptDepth + 1,
                     )
-                case .link(let url, _, let children):
+                case .link(let url, let mentionedUser, let children):
                     var newAttributes = attributes
                     newAttributes.link = url
+                    if let mentionedUser {
+                        newAttributes.userMention = mentionedUser
+                    }
                     recurse(
                         children,
                         attributes: newAttributes,
