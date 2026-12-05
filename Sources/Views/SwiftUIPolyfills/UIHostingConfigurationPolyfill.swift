@@ -26,9 +26,9 @@ struct UIHostingConfigurationPolyfill<Content: View> {
         _ edges: Edge.Set = .all,
         _ length: CGFloat,
     ) -> UIHostingConfigurationPolyfill<Content> {
-        if #available(iOS 16.0, *) {
-            let newConf = (underlying as! UIHostingConfiguration<Content, EmptyView>)
-                .margins(edges, length)
+        if #available(iOS 16.0, *),
+           let native = underlying as? UIHostingConfiguration<Content, EmptyView> {
+            let newConf = native.margins(edges, length)
             return UIHostingConfigurationPolyfill(underlying: newConf)
         } else {
             return self
@@ -54,7 +54,7 @@ extension UIHostingConfigurationPolyfill {
             self.init(underlying: UIHostingConfiguration(content: content))
         } else {
             self.init(
-                underlying: FallbackHostingConfiguration(
+                underlying: FallbackContentView.Configuration(
                     parentViewController: parentViewController,
                     content: content(),
                 )
@@ -63,81 +63,72 @@ extension UIHostingConfigurationPolyfill {
     }
 }
 
-private struct FallbackHostingConfiguration<Content: View>: UIContentConfiguration {
-    unowned var parentViewController: UIViewController
-    var content: Content
+private final class FallbackContentView<Content: View>: UIView, ContentView {
+    struct Configuration: UIContentConfiguration {
+        unowned var parentViewController: UIViewController
+        var content: Content
 
-    func makeContentView() -> any UIView & UIContentView {
-        let contentView = ContentView(configuration: self)
-        contentView.layoutMargins = .zero
-        return contentView
+        func makeContentView() -> any UIView & UIContentView {
+            let contentView = FallbackContentView(configuration: self)
+            contentView.layoutMargins = .zero
+            return contentView
+        }
+
+        func updated(for state: any UIConfigurationState) -> Self {
+            Configuration(parentViewController: parentViewController, content: content)
+        }
     }
 
-    func updated(for state: any UIConfigurationState) -> FallbackHostingConfiguration {
-        FallbackHostingConfiguration(parentViewController: parentViewController, content: content)
-    }
-
-    private final class ContentView: UIView, UIContentView {
-        var configuration: UIContentConfiguration {
-            get {
-                currentConfiguration
-            }
-            set {
-                guard let newConfiguration = newValue as? FallbackHostingConfiguration<Content> else {
-                    fatalError("Expected configuration to be of type \(FallbackHostingConfiguration<Content>.self)")
-                }
-                currentConfiguration = newConfiguration
-                hostingController.rootView = newConfiguration.content
-                // Removing and re-adding the hosting controller from the view hierarchy and then invalidating
-                // the intrinsic content size seems to be the only way to cause the UICollectionVIew and
-                // UITableView to relayout the cells and update the heights.
-                removeHostingControllerFromViewHierarchy()
-                addHostingControllerToViewHierarchy()
-                invalidateIntrinsicContentSize()
-            }
-        }
-
-        private let hostingController: UIHostingController<Content>
-        private var currentConfiguration: FallbackHostingConfiguration<Content>
-
-        init(configuration: FallbackHostingConfiguration<Content>) {
-            self.hostingController = UIHostingController(rootView: configuration.content)
-            self.currentConfiguration = configuration
-            super.init(frame: .zero)
-            addHostingControllerToViewHierarchy()
-        }
-
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-
-        @_optimize(none) // A workaround for https://github.com/swiftlang/swift/issues/87462
-        isolated deinit {
+    var configuration: Configuration {
+        didSet {
+            hostingController.rootView = configuration.content
+            // Removing and re-adding the hosting controller from the view hierarchy and then invalidating
+            // the intrinsic content size seems to be the only way to cause the UICollectionVIew and
+            // UITableView to relayout the cells and update the heights.
             removeHostingControllerFromViewHierarchy()
+            addHostingControllerToViewHierarchy()
+            invalidateIntrinsicContentSize()
         }
+    }
 
-        func supports(_ configuration: any UIContentConfiguration) -> Bool {
-            configuration is FallbackHostingConfiguration<Content>
-        }
+    private let hostingController: UIHostingController<Content>
 
-        private func addHostingControllerToViewHierarchy() {
-            let parentViewController = currentConfiguration.parentViewController
-            parentViewController.addChild(hostingController)
-            hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(hostingController.view)
-            NSLayoutConstraint.activate([
-                hostingController.view.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
-                hostingController.view.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
-                hostingController.view.topAnchor.constraint(equalTo: layoutMarginsGuide.topAnchor),
-                hostingController.view.bottomAnchor.constraint(equalTo: layoutMarginsGuide.bottomAnchor)
-            ])
-            hostingController.didMove(toParent: parentViewController)
-        }
+    init(configuration: Configuration) {
+        self.hostingController = UIHostingController(rootView: configuration.content)
+        self.configuration = configuration
+        super.init(frame: .zero)
+        addHostingControllerToViewHierarchy()
+    }
 
-        private func removeHostingControllerFromViewHierarchy() {
-            hostingController.willMove(toParent: nil)
-            hostingController.view.removeFromSuperview()
-            hostingController.removeFromParent()
-        }
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    @_optimize(none) // A workaround for https://github.com/swiftlang/swift/issues/87462
+    isolated deinit {
+        removeHostingControllerFromViewHierarchy()
+    }
+
+    private func addHostingControllerToViewHierarchy() {
+        let parentViewController = configuration.parentViewController
+        parentViewController.addChild(hostingController)
+        addSubview(hostingController.view)
+        hostingController.didMove(toParent: parentViewController)
+        setNeedsLayout()
+    }
+
+    private func removeHostingControllerFromViewHierarchy() {
+        hostingController.willMove(toParent: nil)
+        hostingController.view.removeFromSuperview()
+        hostingController.removeFromParent()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        hostingController.view.frame = bounds
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        hostingController.sizeThatFits(in: size)
     }
 }
