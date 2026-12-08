@@ -175,7 +175,7 @@ extension User {
     }
 }
 
-func assertBackgrounThread(file: StaticString = #file, line: UInt = #line) {
+func assertBackgroundThread(file: StaticString = #file, line: UInt = #line) {
     assert(
         !Thread.isMainThread,
         "This function must run on a background thread!",

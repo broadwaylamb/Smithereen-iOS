@@ -86,7 +86,7 @@ final class PostViewModel: ObservableObject, Identifiable {
     private static nonisolated func parseText(
         topLevelPost: WallPost,
     ) -> ParsedTextCache {
-        assertBackgrounThread()
+        assertBackgroundThread()
         return ParsedTextCache(
             topLevelPost.selfAndReposts.compactMap { post in
                 guard let text = post.text else { return nil }

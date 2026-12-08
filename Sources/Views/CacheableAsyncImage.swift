@@ -125,7 +125,7 @@ final class AsyncImageViewModel: ObservableObject {
                     .cacheableMediaURLSession
                     .data(for: urlRequest)
                 if response.statusCode.category == .success {
-                    assertBackgrounThread()
+                    assertBackgroundThread()
                     if let image = UIImage(data: data, scale: displayScale)?.preparingForDisplay() {
                         await setSuccessState(image, location: .remote(url))
                         await completion?(phase)
