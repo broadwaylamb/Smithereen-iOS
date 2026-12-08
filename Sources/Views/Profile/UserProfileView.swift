@@ -139,19 +139,24 @@ private final class ProfileViewController: UIViewController {
                 sectionBackgroundDecoration.contentInsets = NSDirectionalEdgeInsets(
                     top: sectionIndex == 0 ? 11 : 0,
                     leading: 13,
-                    bottom: 13, // Inter-section spacing // TODO: Must be different for posts and other sections
+                    bottom: 13, // Inter-section spacing
                     trailing: 13,
                 )
+                if sectionIndex != wallViewModel.wallModeSelectorSectionIndex {
+                    section.decorationItems = [sectionBackgroundDecoration]
+                } else {
+                    section.decorationItems = []
+                }
             } else {
                 sectionBackgroundDecoration.contentInsets = .zero
-                if sectionIndex == 1 {
+                if sectionIndex == wallViewModel.wallModeSelectorSectionIndex {
                     // Spacing between the header and the wall mode selector
                     sectionBackgroundDecoration.contentInsets.top = 19
                 }
+                section.decorationItems = [sectionBackgroundDecoration]
             }
 
             section.contentInsets = sectionBackgroundDecoration.contentInsets
-            section.decorationItems = [sectionBackgroundDecoration]
 
             return section
         }
@@ -262,7 +267,7 @@ extension ProfileViewController: UICollectionViewDataSource {
         switch section {
         case 0:
             viewModel.displayItems.count
-        case 1:
+        case wallViewModel.wallModeSelectorSectionIndex:
             1
         default:
             wallViewModel.filteredPosts[section - 2].displayItems.count
@@ -333,7 +338,7 @@ extension ProfileViewController: UICollectionViewDataSource {
                     .margins(.all, 0)
                 return cell
             }
-        case 1:
+        case wallViewModel.wallModeSelectorSectionIndex:
             let cell = collectionView.dequeueReusableCell(
                 withReuseIdentifier: .wallSelector,
                 for: indexPath

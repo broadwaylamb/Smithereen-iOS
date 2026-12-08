@@ -46,6 +46,10 @@ final class WallViewModel: ObservableObject {
         self.errorObserver = errorObserver
     }
 
+    var wallModeSelectorSectionIndex: Int {
+        1
+    }
+
     private func doUpdate() async throws {
         let filter: Wall.Get.Filter
         switch wallMode {

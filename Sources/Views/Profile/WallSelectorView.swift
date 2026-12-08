@@ -28,6 +28,9 @@ private struct WallSelectorButton: View {
     var title: LocalizedStringKey
     var mode: User.WallMode
     @Binding var selectedMode: User.WallMode
+
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     var body: some View {
         Button {
             withAnimation(.easeInOut(duration: 0.1)) {
@@ -39,8 +42,8 @@ private struct WallSelectorButton: View {
                 .fontWeight(.semibold)
         }
         .buttonStyle(.borderless)
-        .padding(.horizontal, 11)
-        .padding(.vertical, 6)
+        .padding(.horizontal, horizontalSizeClass == .regular ? 13 : 11)
+        .padding(.vertical, horizontalSizeClass == .regular ? 7 : 6)
     }
 }
 
@@ -49,11 +52,13 @@ struct WallSelectorView: View {
     @Binding var selectedMode: User.WallMode
     @EnvironmentObject private var palette: PaletteHolder
     @Namespace private var animationNamespace
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @ViewBuilder
     private func selectorBackground(mode: User.WallMode) -> some View {
         if selectedMode == mode {
-            Color(#colorLiteral(red: 0.8902018666, green: 0.8901113868, blue: 0.8988136053, alpha: 1))
+            Color.black
+                .opacity(0.12)
                 .cornerRadius(3)
                 .matchedGeometryEffect(
                     id: "selectorBackground",
@@ -118,7 +123,7 @@ struct WallSelectorView: View {
         }
         .lineLimit(1)
         .tint(palette.profileCounterNumber)
-        .padding(7)
+        .padding(horizontalSizeClass == .regular ? 0 : 7)
     }
 }
 
