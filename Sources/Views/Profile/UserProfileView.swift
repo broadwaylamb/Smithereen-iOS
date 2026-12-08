@@ -51,7 +51,7 @@ struct UserProfileView: View {
     }
 }
 
-private final class ProfileViewController: UICollectionViewController {
+private final class ProfileViewController: UIViewController {
     private let viewModel: UserProfileViewModel
     private let wallViewModel: WallViewModel
     private let palette: PaletteHolder
@@ -59,7 +59,41 @@ private final class ProfileViewController: UICollectionViewController {
     var roundProfilePictures = AppStorageKey.roundProfilePictures.defaultValue
     var environment: EnvironmentValues
 
-    private static func createLayout(
+    /// When the horizontal size class is regular (e.g. full screen on iPad),
+    /// this is the narrow column that contains the profile picture, counters, photo
+    /// albums etc.
+    ///
+    /// When the horizontal size class is compact, this collection view is hidden
+    ///
+    /// Scrolling for ``avatarCollectionView`` and ``wallCollectionView`` is synchronized,
+    /// so they look like a monolithic view.
+    ///
+    /// This seems much easier than implementing a custom collection view layout with
+    /// Pinterest-like (aka waterfall) cell positioning, considering that cells
+    /// can never move from one column to another.
+    private let avatarCollectionView: UICollectionView
+
+    /// When the horizontal size class is regular (e.g. full screen on iPad),
+    /// this is the whide column that contains the user's bio and the wall.
+    ///
+    /// When the horizontal size class is compact, this becomes the only collection view.
+    /// It then displays the profile picture and counters too.
+    private let wallCollectionView: UICollectionView
+
+    private lazy var avatarCollectionViewConstraints: [NSLayoutConstraint] = [
+        avatarCollectionView.widthAnchor
+            .constraint(equalToConstant: 213),
+        avatarCollectionView.topAnchor
+            .constraint(equalTo: view.topAnchor),
+        avatarCollectionView.bottomAnchor
+            .constraint(equalTo: view.bottomAnchor),
+        avatarCollectionView.leadingAnchor
+            .constraint(equalTo: view.leadingAnchor),
+        avatarCollectionView.trailingAnchor
+            .constraint(equalTo: wallCollectionView.leadingAnchor)
+    ]
+
+    private static func createWallCollectionViewLayout(
         _ viewModel: UserProfileViewModel,
         _ wallViewModel: WallViewModel,
     ) -> UICollectionViewCompositionalLayout {
@@ -116,7 +150,19 @@ private final class ProfileViewController: UICollectionViewController {
         self.wallViewModel = wallViewModel
         self.palette = palette
         self.environment = environment
-        super.init(collectionViewLayout: Self.createLayout(viewModel, wallViewModel))
+        avatarCollectionView = UICollectionView(
+            frame: .zero,
+            collectionViewLayout: Self // TODO: Use a separate layout
+                .createWallCollectionViewLayout(viewModel, wallViewModel)
+        )
+        wallCollectionView = UICollectionView(
+            frame: .zero,
+            collectionViewLayout: Self
+                .createWallCollectionViewLayout(viewModel, wallViewModel)
+        )
+        super.init(nibName: nil, bundle: nil)
+        wallCollectionView.dataSource = self
+        wallCollectionView.prefetchDataSource = self
     }
 
     required init?(coder: NSCoder) {
@@ -125,32 +171,66 @@ private final class ProfileViewController: UICollectionViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        collectionView.registerCellIdentifiersForFeedDisplayItems()
-        collectionView.registerReuseIdentifiers(
+        view.addSubview(wallCollectionView)
+        wallCollectionView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            wallCollectionView.topAnchor.constraint(equalTo: view.topAnchor),
+            wallCollectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            wallCollectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+                // If avatarCollectionView is visible, this constraint must not be taken
+                // into account.
+                .setPriority(.defaultLow),
+            wallCollectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+
+        wallCollectionView.registerCellIdentifiersForFeedDisplayItems()
+        wallCollectionView.registerReuseIdentifiers(
             CellReuseIdentifier.profileHeader,
             CellReuseIdentifier.profileCounters,
             CellReuseIdentifier.wallSelector,
         )
 
+        avatarCollectionView.translatesAutoresizingMaskIntoConstraints = false
+        addOrRemoveAvatarCollectionView()
+
         wallViewModel.update {
-            self.collectionView.reloadData() // FIXME: reloadData is bad!
+            self.avatarCollectionView.reloadData()
+            self.wallCollectionView.reloadData() // FIXME: reloadData is bad!
+        }
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+
+        if previous?.horizontalSizeClass != traitCollection.horizontalSizeClass {
+            addOrRemoveAvatarCollectionView()
+        }
+    }
+
+    private func addOrRemoveAvatarCollectionView() {
+        if traitCollection.horizontalSizeClass == .regular {
+            view.addSubview(avatarCollectionView)
+            NSLayoutConstraint.activate(avatarCollectionViewConstraints)
+        } else {
+            NSLayoutConstraint.deactivate(avatarCollectionViewConstraints)
+            avatarCollectionView.removeFromSuperview()
         }
     }
 
     private func computeCellWidth() -> CGFloat {
         // TODO: Account for insets
-        return collectionView.bounds.width
+        return wallCollectionView.bounds.width
     }
+}
 
-    // MARK: UICollectionViewDataSource
-
-    override func numberOfSections(in collectionView: UICollectionView) -> Int {
+extension ProfileViewController: UICollectionViewDataSource {
+    func numberOfSections(in collectionView: UICollectionView) -> Int {
         return 1 // header
              + 1 // wall selector
              + wallViewModel.filteredPosts.count
     }
 
-    override func collectionView(
+    func collectionView(
         _ collectionView: UICollectionView,
         numberOfItemsInSection section: Int
     ) -> Int {
@@ -192,7 +272,7 @@ private final class ProfileViewController: UICollectionViewController {
         return postViewModel.displayItems[indexPath.item]
     }
 
-    override func collectionView(
+    func collectionView(
         _ collectionView: UICollectionView,
         cellForItemAt indexPath: IndexPath
     ) -> UICollectionViewCell {
@@ -249,7 +329,8 @@ private final class ProfileViewController: UICollectionViewController {
             return cell
         default:
             return postCellFactory.dequeueReusableCell(
-                in: self,
+                in: wallCollectionView,
+                viewController: self,
                 at: indexPath,
                 displayItemSelector: { self.postDisplayItem(forIndexPath: $0)! },
             )

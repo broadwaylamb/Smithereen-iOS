@@ -25,12 +25,13 @@ struct FeedCellFactory {
 
     @MainActor
     func dequeueReusableCell(
-        in vc: UICollectionViewController,
+        in collectionView: UICollectionView,
+        viewController: UIViewController,
         at indexPath: IndexPath,
         displayItemSelector: (IndexPath) -> FeedDisplayItem,
     ) -> UICollectionViewCell {
         let currentDisplayItem = displayItemSelector(indexPath)
-        let cell = vc.collectionView.dequeueReusableCell(
+        let cell = collectionView.dequeueReusableCell(
             withReuseIdentifier: currentDisplayItem.cellReuseIdentifier,
             for: indexPath
         )
@@ -66,7 +67,7 @@ struct FeedCellFactory {
             return cell
         case .footer(let postViewModel):
             cell.contentConfiguration =
-            UIHostingConfigurationPolyfill(parentViewController: vc) {
+            UIHostingConfigurationPolyfill(parentViewController: viewController) {
                 PostFooterView(viewModel: postViewModel.value)
             }
             .margins(.all, 0)

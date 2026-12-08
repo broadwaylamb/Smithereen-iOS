@@ -191,7 +191,8 @@ private final class FeedViewController: UICollectionViewController {
     ) -> UICollectionViewCell {
         self.collectionView(collectionView, prefetchItemsAt: [indexPath])
         return cellFactory.dequeueReusableCell(
-            in: self,
+            in: collectionView,
+            viewController: self,
             at: indexPath,
             displayItemSelector: self.displayItem(forIndexPath:)
         )

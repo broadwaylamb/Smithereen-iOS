@@ -34,3 +34,10 @@ extension UIButton {
         )
     }
 }
+
+extension NSLayoutConstraint {
+    func setPriority(_ priority: UILayoutPriority) -> NSLayoutConstraint {
+        self.priority = priority
+        return self
+    }
+}
