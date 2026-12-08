@@ -169,12 +169,12 @@ private final class ProfileViewController: UIViewController {
         self.wallViewModel = wallViewModel
         self.palette = palette
         self.environment = environment
-        avatarCollectionView = UICollectionView(
+        avatarCollectionView = CollectionViewWithUnlockedGestureRecognizer(
             frame: .zero,
             collectionViewLayout: Self // TODO: Use a separate layout
                 .createWallCollectionViewLayout(viewModel, wallViewModel)
         )
-        wallCollectionView = UICollectionView(
+        wallCollectionView = CollectionViewWithUnlockedGestureRecognizer(
             frame: .zero,
             collectionViewLayout: Self
                 .createWallCollectionViewLayout(viewModel, wallViewModel)
@@ -209,6 +209,10 @@ private final class ProfileViewController: UIViewController {
             CellReuseIdentifier.profileCounters,
             CellReuseIdentifier.wallSelector,
         )
+        wallCollectionView.removeGestureRecognizer(wallCollectionView.panGestureRecognizer)
+        view.addGestureRecognizer(wallCollectionView.panGestureRecognizer)
+        avatarCollectionView.removeGestureRecognizer(avatarCollectionView.panGestureRecognizer)
+        view.addGestureRecognizer(avatarCollectionView.panGestureRecognizer)
 
         avatarCollectionView.backgroundColor = nil
         avatarCollectionView.translatesAutoresizingMaskIntoConstraints = false
@@ -380,6 +384,15 @@ extension ProfileViewController: UICollectionViewDataSourcePrefetching {
         for indexPath in indexPaths {
             postDisplayItem(forIndexPath: indexPath)?.cancelPrefetching()
         }
+    }
+}
+
+private final class CollectionViewWithUnlockedGestureRecognizer: UICollectionView, UIGestureRecognizerDelegate {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        true
     }
 }
 
