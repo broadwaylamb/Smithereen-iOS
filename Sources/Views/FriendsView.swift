@@ -107,8 +107,6 @@ private final class FriendsViewController
         }
     }
 
-    private var sectionHeaderRegistration: UICollectionView.SupplementaryRegistration<UICollectionViewListCell>!
-
     private var dataSource: ActorDiffableDataSource<Section, ActorListItem<User>>!
 
     override func viewDidLoad() {
@@ -150,13 +148,13 @@ private final class FriendsViewController
                 : Constants.pictureCornerRadius
             contentConfiguration.imageProperties.maximumSize = profilePictureSize
 
-            user.imageViewModel.loadImage(
-                fitting: profilePictureSize,
-                displayScale: traitCollection.displayScale,
-            )
-
             // TODO: Set a placeholder image if there isn't any avatar
-            contentConfiguration.image = user.imageViewModel.currentImage
+            if let image = user.imageViewModel.currentImage {
+                contentConfiguration.image = image
+            } else {
+                loadImage(forItem: user)
+            }
+
             cell.contentConfiguration = contentConfiguration
         }
 
@@ -169,7 +167,7 @@ private final class FriendsViewController
                 item: user,
             )
         }
-        sectionHeaderRegistration = UICollectionView
+        let sectionHeaderRegistration = UICollectionView
             .SupplementaryRegistration<UICollectionViewListCell>(
                 elementKind: UICollectionView.elementKindSectionHeader
             ) { headerView, elementKind, indexPath in
@@ -185,9 +183,9 @@ private final class FriendsViewController
                     }
                 headerView.contentConfiguration = contentConfiguration
             }
-        dataSource.supplementaryViewProvider = { [unowned self] collectionView, _, indexPath in
+        dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
             collectionView.dequeueConfiguredReusableSupplementary(
-                using: self.sectionHeaderRegistration,
+                using: sectionHeaderRegistration,
                 for: indexPath,
             )
         }
@@ -241,6 +239,18 @@ private final class FriendsViewController
         )
     }
 
+    private func loadImage(forItem item: ActorListItem<User>) {
+        item.imageViewModel.loadImage(
+            fitting: profilePictureSize,
+            displayScale: traitCollection.displayScale,
+        ) { [weak self] _ in
+            guard let self else { return }
+            var snapshot = self.dataSource.snapshot()
+            snapshot.reconfigureItems([item])
+            self.dataSource.apply(snapshot)
+        }
+    }
+
     // MARK: - Collection view prefetching
 
     func collectionView(
@@ -249,10 +259,7 @@ private final class FriendsViewController
     ) {
         for indexPath in indexPaths {
             guard let item = dataSource.itemIdentifier(for: indexPath) else { continue }
-            item.imageViewModel.loadImage(
-                fitting: profilePictureSize,
-                displayScale: traitCollection.displayScale,
-            )
+            loadImage(forItem: item)
         }
     }
 

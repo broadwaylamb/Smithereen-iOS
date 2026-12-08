@@ -115,6 +115,7 @@ final class AsyncImageViewModel: ObservableObject {
     nonisolated func loadImage(
         location: ImageLocation?,
         displayScale: CGFloat,
+        completion: (@MainActor (Phase) -> Void)? = nil,
     ) async {
         switch location {
         case .remote(let url):
@@ -126,8 +127,8 @@ final class AsyncImageViewModel: ObservableObject {
                 if response.statusCode.category == .success {
                     assertBackgrounThread()
                     if let image = UIImage(data: data, scale: displayScale)?.preparingForDisplay() {
-                        image.preparingForDisplay()
                         await setSuccessState(image, location: .remote(url))
+                        await completion?(phase)
                         return
                     }
                     await setErrorState(Error.invalidData)
@@ -137,29 +138,39 @@ final class AsyncImageViewModel: ObservableObject {
             } catch {
                 await setErrorState(error)
             }
+            await completion?(phase)
         case .bundled(let resource):
             await setPhaseAnimated(
                 .success(UIImage(resource: resource), .bundled(resource))
             )
+            await completion?(phase)
         case nil:
             return
         }
     }
 
-    func loadImage(fitting size: CGSize, displayScale: CGFloat) {
+    func loadImage(
+        fitting size: CGSize,
+        displayScale: CGFloat,
+        completion: (@MainActor (Phase) -> Void)? = nil,
+    ) {
         // TODO: Utilize UIImage.prepareThumbnail
         let location = sizes.sizeThatFits(size, scale: displayScale)
         switch phase {
-        case .success(_, let previousLocation),
-                .pending(_, let previousLocation):
+        case .success(_, let previousLocation), .pending(_, let previousLocation):
             if location == previousLocation {
+                completion?(phase)
                 return
             }
         default:
             break
         }
         loadingTask = Task { [weak self] in
-            await self?.loadImage(location: location, displayScale: displayScale)
+            await self?.loadImage(
+                location: location,
+                displayScale: displayScale,
+                completion: completion,
+            )
             if let self {
                 self.loadingTask = nil
             }
@@ -168,6 +179,7 @@ final class AsyncImageViewModel: ObservableObject {
 
     func cancelLoading() {
         loadingTask?.cancel()
+        loadingTask = nil
     }
 
     deinit {
