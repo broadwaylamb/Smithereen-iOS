@@ -21,6 +21,8 @@ struct UserProfileView: View {
     @StateObject private var viewModel: UserProfileViewModel
     @StateObject private var wallViewModel: WallViewModel
 
+    @EnvironmentObject private var palette: PaletteHolder
+
     init(
         userID: UserID?,
         api: any APIService,
@@ -45,6 +47,7 @@ struct UserProfileView: View {
     var body: some View {
         ProfileViewControllerAdaptor(viewModel: viewModel, wallViewModel: wallViewModel)
             .ignoresSafeArea()
+            .background(palette.feedBackground)
             .colorScheme(.light)
             .navigationTitle(Text(verbatim: viewModel.firstName))
             .navigationBarStyleSmithereen()
@@ -98,21 +101,28 @@ private final class ProfileViewController: UIViewController {
         _ wallViewModel: WallViewModel,
     ) -> UICollectionViewCompositionalLayout {
         let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
+            let isWide = layoutEnv.traitCollection.horizontalSizeClass == .regular
             var configuration =
                 UICollectionLayoutListConfiguration(appearance: .grouped)
             configuration.itemSeparatorHandler = { indexPath, separatorConfiguration in
                 var newConf = separatorConfiguration
-                if indexPath.section == 0 && indexPath.item < viewModel.displayItems.count - 1 {
-                    newConf.bottomSeparatorInsets = NSDirectionalEdgeInsets(
-                        top: 0,
-                        leading: 7,
-                        bottom: 0,
-                        trailing: 0,
-                    )
-                }
-                if indexPath.section > 1 &&
-                    indexPath.item < wallViewModel.filteredPosts[indexPath.section - 2].displayItems.count - 1 {
+                if isWide {
+                    // TODO: In some sections there should be separators
+                    newConf.topSeparatorVisibility = .hidden
                     newConf.bottomSeparatorVisibility = .hidden
+                } else {
+                    if indexPath.section == 0 && indexPath.item < viewModel.displayItems.count - 1 {
+                        newConf.bottomSeparatorInsets = NSDirectionalEdgeInsets(
+                            top: 0,
+                            leading: 7,
+                            bottom: 0,
+                            trailing: 0,
+                        )
+                    }
+                    if indexPath.section > 1 &&
+                        indexPath.item < wallViewModel.filteredPosts[indexPath.section - 2].displayItems.count - 1 {
+                        newConf.bottomSeparatorVisibility = .hidden
+                    }
                 }
                 return newConf
             }
@@ -122,16 +132,25 @@ private final class ProfileViewController: UIViewController {
                 layoutEnvironment: layoutEnv
             )
 
-            section.contentInsets = .zero
-            if sectionIndex == 1 {
-                // Spacing between the header and the wall mode selector
-                section.contentInsets.top = 19
-            }
-
             let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
                 .background(elementKind: .feedSectionBackgroundView)
 
-            sectionBackgroundDecoration.contentInsets = section.contentInsets
+            if isWide {
+                sectionBackgroundDecoration.contentInsets = NSDirectionalEdgeInsets(
+                    top: sectionIndex == 0 ? 11 : 0,
+                    leading: 13,
+                    bottom: 13, // Inter-section spacing // TODO: Must be different for posts and other sections
+                    trailing: 13,
+                )
+            } else {
+                sectionBackgroundDecoration.contentInsets = .zero
+                if sectionIndex == 1 {
+                    // Spacing between the header and the wall mode selector
+                    sectionBackgroundDecoration.contentInsets.top = 19
+                }
+            }
+
+            section.contentInsets = sectionBackgroundDecoration.contentInsets
             section.decorationItems = [sectionBackgroundDecoration]
 
             return section
@@ -173,6 +192,7 @@ private final class ProfileViewController: UIViewController {
         super.viewDidLoad()
         view.addSubview(wallCollectionView)
         wallCollectionView.translatesAutoresizingMaskIntoConstraints = false
+        wallCollectionView.backgroundColor = nil
         NSLayoutConstraint.activate([
             wallCollectionView.topAnchor.constraint(equalTo: view.topAnchor),
             wallCollectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -190,6 +210,7 @@ private final class ProfileViewController: UIViewController {
             CellReuseIdentifier.wallSelector,
         )
 
+        avatarCollectionView.backgroundColor = nil
         avatarCollectionView.translatesAutoresizingMaskIntoConstraints = false
         addOrRemoveAvatarCollectionView()
 
