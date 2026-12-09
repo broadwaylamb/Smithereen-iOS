@@ -32,6 +32,9 @@ struct ProfileCountersView: View {
                                 .font(.title2)
                                 .fontWeight(.medium)
                                 .foregroundStyle(palette.profileCounterNumber)
+                                .contentTransitionIfAvailable(
+                                    .numericText(value: counter.value)
+                                )
                             Text(counter.text)
                                 .foregroundStyle(palette.grayText)
                         }

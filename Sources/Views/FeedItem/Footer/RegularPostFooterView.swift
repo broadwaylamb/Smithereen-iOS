@@ -39,7 +39,7 @@ struct RegularPostFooterView: View {
                         """,
                         )
                         .contentTransitionIfAvailable(
-                            .numericText(value: Double(viewModel.commentCount))
+                            .numericText(value: viewModel.commentCount)
                         )
                     }
                     .padding(.horizontal, 15)
@@ -65,7 +65,7 @@ struct RegularPostFooterView: View {
                                 )
                                 .fontWeight(.semibold)
                                 .contentTransitionIfAvailable(
-                                    .numericText(value: Double(viewModel.repostCount))
+                                    .numericText(value: viewModel.repostCount)
                                 )
                             }
                         }
@@ -88,7 +88,7 @@ struct RegularPostFooterView: View {
                                 )
                                 .fontWeight(.semibold)
                                 .contentTransitionIfAvailable(
-                                    .numericText(value: Double(viewModel.likeCount))
+                                    .numericText(value: viewModel.likeCount)
                                 )
                             }
                         }
