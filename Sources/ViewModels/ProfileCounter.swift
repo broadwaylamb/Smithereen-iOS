@@ -16,7 +16,7 @@
 
 import SwiftUI
 
-struct ProfileCounter {
+struct ProfileCounter: @unchecked Sendable {
     let value: Int
     let text: LocalizedStringKey
 
