@@ -102,13 +102,14 @@ private final class FeedViewController: UICollectionViewController {
     ) -> UICollectionViewCompositionalLayout {
         let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
             .feedItemSection(
+                dataSource: dataSource,
                 layoutEnvironment: layoutEnv,
                 insets: backgroundInsets(
                     traitCollection: layoutEnv.traitCollection,
                     sectionIndex: sectionIndex
                 ),
-                isWallPostFooter: { indexPath in
-                    switch dataSource.wrappedValue.itemIdentifier(for: indexPath)?.item {
+                isWallPostFooter: {
+                    switch $0.item {
                     case .footer:
                         true
                     default:
@@ -215,18 +216,21 @@ private final class FeedViewController: UICollectionViewController {
 }
 
 extension NSCollectionLayoutSection {
-    static func feedItemSection(
+    static func feedItemSection<SectionIdentifier, ItemIdentifier>(
+        dataSource: Lateinit<UICollectionViewDiffableDataSource<SectionIdentifier, ItemIdentifier>>,
         layoutEnvironment: any NSCollectionLayoutEnvironment,
         insets: NSDirectionalEdgeInsets,
-        isWallPostFooter: @escaping (IndexPath) -> Bool,
-    ) -> NSCollectionLayoutSection {
+        isWallPostFooter: @escaping (ItemIdentifier) -> Bool,
+    ) -> NSCollectionLayoutSection
+        where SectionIdentifier: Hashable & Sendable,
+              ItemIdentifier: Hashable & Sendable
+    {
         let isWide = layoutEnvironment.traitCollection.horizontalSizeClass == .regular
         var configuration =
             UICollectionLayoutListConfiguration(appearance: .grouped)
-        configuration.itemSeparatorHandler = { indexPath, config in
-            var config = config
+        configuration.itemSeparators(dataSource) { itemIdentifier, _, config in
             config.bottomSeparatorVisibility = .hidden
-            if isWide && isWallPostFooter(indexPath) {
+            if isWide && isWallPostFooter(itemIdentifier) {
                 let metrics =
                     FeedViewMetrics(traitCollection: layoutEnvironment.traitCollection)
                 config.topSeparatorInsets = metrics.footerSeparatorInsets
@@ -234,7 +238,6 @@ extension NSCollectionLayoutSection {
             } else {
                 config.topSeparatorVisibility = .hidden
             }
-            return config
         }
 
         let section = NSCollectionLayoutSection.list(

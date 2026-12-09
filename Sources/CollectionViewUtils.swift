@@ -101,3 +101,35 @@ extension CellRegistration {
         })
     }
 }
+
+extension UICollectionViewCompositionalLayout {
+    convenience init<SectionIdentifier: Hashable & Sendable, ItemIdentifier: Hashable & Sendable>(
+        dataSource: Lateinit<UICollectionViewDiffableDataSource<SectionIdentifier, ItemIdentifier>>,
+        sectionProvider: @escaping (SectionIdentifier, Int, NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection,
+    ) {
+        self.init { sectionIndex, layoutEnvironment in
+            sectionProvider(
+                dataSource.wrappedValue.sectionIdentifier(for: sectionIndex)!,
+                sectionIndex,
+                layoutEnvironment,
+            )
+        }
+    }
+}
+
+extension UICollectionLayoutListConfiguration {
+    mutating func itemSeparators<SectionIdentifier: Hashable & Sendable, ItemIdentifier: Hashable & Sendable>(
+        _ dataSource: Lateinit<UICollectionViewDiffableDataSource<SectionIdentifier, ItemIdentifier>>,
+        _ handler: @escaping (ItemIdentifier, IndexPath, inout UIListSeparatorConfiguration) -> Void
+    ) {
+        itemSeparatorHandler = { indexPath, configuration in
+            var configuration = configuration
+            let dataSource = dataSource.wrappedValue
+            let itemIdentifier = MainActor.assumeIsolated {
+                dataSource.itemIdentifier(for: indexPath)!
+            }
+            handler(itemIdentifier, indexPath, &configuration)
+            return configuration
+        }
+    }
+}

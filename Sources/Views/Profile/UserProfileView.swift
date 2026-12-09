@@ -150,20 +150,10 @@ private final class ProfileViewController: UIViewController {
     private static func createWallCollectionViewLayout(
         dataSource: Lateinit<WallColumnDataSource>,
     ) -> UICollectionViewCompositionalLayout {
-        func isCompactProfileHeader(_ indexPath: IndexPath) -> Bool {
-            switch dataSource.wrappedValue.itemIdentifier(for: indexPath) {
-            case .compactProfileHeader:
-                true
-            default:
-                false
-            }
-        }
-
-        let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
+        let layout = UICollectionViewCompositionalLayout(
+            dataSource: dataSource
+        ) { sectionIdentifier, _, layoutEnv in
             let isWide = layoutEnv.traitCollection.horizontalSizeClass == .regular
-            let sectionIdentifier = dataSource
-                .wrappedValue
-                .sectionIdentifier(for: sectionIndex)!
             let topInset: CGFloat =
                 switch sectionIdentifier {
                 case .compactProfileInfo:
@@ -180,12 +170,13 @@ private final class ProfileViewController: UIViewController {
                 bottom: isWide ? 13 : 2, // Inter-section spacing
                 trailing: isWide ? 13 : 0,
             )
-            if case .post = dataSource.wrappedValue.sectionIdentifier(for: sectionIndex) {
+            if case .post = sectionIdentifier {
                 return .feedItemSection(
+                    dataSource: dataSource,
                     layoutEnvironment: layoutEnv,
                     insets: insets,
-                    isWallPostFooter: { indexPath in
-                        switch dataSource.wrappedValue.itemIdentifier(for: indexPath) {
+                    isWallPostFooter: { itemIdentifier in
+                        switch itemIdentifier {
                         case .post(_, _, .footer(_)):
                             true
                         default:
@@ -194,20 +185,16 @@ private final class ProfileViewController: UIViewController {
                     }
                 )
             }
-            var configuration =
-                UICollectionLayoutListConfiguration(appearance: .grouped)
-            configuration.itemSeparatorHandler = { indexPath, config in
-                var config = config
+            var configuration = UICollectionLayoutListConfiguration(appearance: .grouped)
+            configuration.itemSeparators(dataSource) { itemID, _, config in
                 config.topSeparatorVisibility = .hidden
-                if isCompactProfileHeader(indexPath) {
+                if itemID == .compactProfileHeader {
                     config.bottomSeparatorInsets = .zero
                     config.bottomSeparatorInsets.leading = 7
                     config.bottomSeparatorVisibility = .visible
                 } else {
                     config.bottomSeparatorVisibility = .hidden
                 }
-
-                return config
             }
 
             let section = NSCollectionLayoutSection.list(
@@ -215,14 +202,13 @@ private final class ProfileViewController: UIViewController {
                 layoutEnvironment: layoutEnv
             )
 
-            let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
-                .background(elementKind: .feedSectionBackgroundView)
-
-            sectionBackgroundDecoration.contentInsets = insets
-
             if isWide && sectionIdentifier == .wallModeSelector {
                 section.decorationItems = []
             } else {
+                let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
+                    .background(elementKind: .feedSectionBackgroundView)
+
+                sectionBackgroundDecoration.contentInsets = insets
                 section.decorationItems = [sectionBackgroundDecoration]
             }
 
@@ -230,7 +216,9 @@ private final class ProfileViewController: UIViewController {
 
             return section
         }
-        layout.registerDecorationView(ofKind: CollectionViewDecorationKind.feedSectionBackgroundView)
+        layout.registerDecorationView(
+            ofKind: CollectionViewDecorationKind.feedSectionBackgroundView
+        )
         return layout
     }
 
