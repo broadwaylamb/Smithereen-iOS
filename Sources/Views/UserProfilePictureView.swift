@@ -17,7 +17,7 @@
 import SwiftUI
 
 struct UserProfilePictureView: View {
-    var sizes: ImageSizes
+    var viewModel: AsyncImageViewModel
 
     @EnvironmentObject private var palette: PaletteHolder
 
@@ -27,7 +27,7 @@ struct UserProfilePictureView: View {
         GeometryReader { proxy in
             CacheableAsyncImage(
                 size: proxy.size,
-                sizes: sizes,
+                viewModel: viewModel,
                 content: { $0.resizable() },
                 placeholder: { palette.loadingImagePlaceholder },
             )
@@ -41,9 +41,4 @@ struct UserProfilePictureView: View {
             image.clipShape(RoundedRectangle(cornerRadius: Constants.pictureCornerRadius))
         }
     }
-}
-
-#Preview {
-    UserProfilePictureView(sizes: ImageSizes())
-        .environmentObject(PaletteHolder())
 }

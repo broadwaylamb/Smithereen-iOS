@@ -38,15 +38,6 @@ struct RootView: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    @ViewBuilder
-    private func profilePictureView() -> some View {
-        if let sizes = viewModel.profilePictureSizes {
-            UserProfilePictureView(sizes: sizes)
-        } else {
-            Color.clear
-        }
-    }
-
     var body: some View {
         SMSlideableMenuView {
             SMSideMenuItem(value: .profile) {
@@ -65,7 +56,7 @@ struct RootView: View {
                 Label {
                     Text(verbatim: viewModel.profileRowTitle)
                 } icon: {
-                    profilePictureView()
+                    UserProfilePictureView(viewModel: viewModel.profilePicture)
                         .frame(width: profilePictureSize, height: profilePictureSize)
                 }
             }

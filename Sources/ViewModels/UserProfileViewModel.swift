@@ -25,8 +25,15 @@ final class UserProfileViewModel: ObservableObject {
     @Published var user: User? {
         didSet {
             updateDisplayItems()
+            if let user {
+                compactAvatar.replaceImage(user.squareProfilePictureSizes)
+                regularAvatar.replaceImage(user.fullProfilePictureSizes)
+            }
         }
     }
+
+    let compactAvatar = AsyncImageViewModel()
+    let regularAvatar = AsyncImageViewModel()
 
     enum DisplayItem {
         case header
@@ -65,10 +72,6 @@ final class UserProfileViewModel: ObservableObject {
         if counterItems.contains(where: { $0.value > 0 }) {
             displayItems.append(.counters(counterItems))
         }
-    }
-
-    var profilePictureSizes: ImageSizes {
-        user?.squareProfilePictureSizes ?? .init()
     }
 
     var isMe: Bool {

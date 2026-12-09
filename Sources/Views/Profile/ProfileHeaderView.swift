@@ -17,7 +17,7 @@
 import SwiftUI
 
 struct UserProfileHeaderView: View {
-    var profilePicture: ImageSizes
+    var profilePicture: AsyncImageViewModel
     var fullName: String
     var onlineOrLastSeen: LocalizedStringKey?
     var ageAndPlace: LocalizedStringKey?
@@ -36,7 +36,7 @@ struct UserProfileHeaderView: View {
 }
 
 struct GroupProfileHeaderView: View {
-    var profilePicture: ImageSizes
+    var profilePicture: AsyncImageViewModel
     var name: String
     var groupKind: LocalizedStringKey
     var place: LocalizedStringKey?
@@ -55,7 +55,7 @@ struct GroupProfileHeaderView: View {
 }
 
 private struct GenericProfileHeaderView<Content: View>: View {
-    var profilePicture: ImageSizes
+    var profilePicture: AsyncImageViewModel
     var title: String
     var subheading: LocalizedStringKey?
     var additionalInfo: LocalizedStringKey?
@@ -81,10 +81,10 @@ private struct GenericProfileHeaderView<Content: View>: View {
 private let profilePictureHeight: CGFloat = 85
 
 private struct ProfilePictureView: View {
-    var profilePicture: ImageSizes
+    var profilePicture: AsyncImageViewModel
 
     var body: some View {
-        UserProfilePictureView(sizes: profilePicture)
+        UserProfilePictureView(viewModel: profilePicture)
             .frame(width: profilePictureHeight, height: profilePictureHeight)
             .aspectRatio(1, contentMode: .fit)
     }
@@ -137,8 +137,9 @@ private struct ProfileHeaderInfoView: View {
 
 @available(iOS 17.0, *)
 #Preview("User profile header", traits: .sizeThatFitsLayout) {
+    let viewModel = AsyncImageViewModel() // TODO: Use picture
     UserProfileHeaderView(
-        profilePicture: ImageSizes(), // TODO: Use picture
+        profilePicture: viewModel,
         fullName: "Boromir",
         onlineOrLastSeen: "last seen 5 minutes ago".excludedFromLocalization,
         ageAndPlace: "40 years, Gondor".excludedFromLocalization,
@@ -148,8 +149,9 @@ private struct ProfileHeaderInfoView: View {
 
 @available(iOS 17.0, *)
 #Preview("User profile header with very long name", traits: .fixedLayout(width: 320, height: 640)) {
+    let viewModel = AsyncImageViewModel() // TODO: Use picture
     UserProfileHeaderView(
-        profilePicture: ImageSizes(), // TODO: Use picture
+        profilePicture: viewModel,
         fullName: "Grzegorz Brzęczyszczykiewicz",
         onlineOrLastSeen: "online",
         ageAndPlace: "27 years, Chrząszczyżewoszyce powiat Łękołody".excludedFromLocalization,
@@ -159,8 +161,9 @@ private struct ProfileHeaderInfoView: View {
 
 @available(iOS 17.0, *)
 #Preview("Group profile header", traits: .sizeThatFitsLayout) {
+    let viewModel = AsyncImageViewModel() // TODO: Use picture
     GroupProfileHeaderView(
-        profilePicture: ImageSizes(), // TODO: Use picture
+        profilePicture: viewModel,
         name: "Birdwatchers of the Fediverse",
         groupKind: "open group",
         place: "Planet Earth".excludedFromLocalization,

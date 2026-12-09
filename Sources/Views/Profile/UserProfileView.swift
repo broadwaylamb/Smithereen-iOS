@@ -270,7 +270,7 @@ private final class ProfileViewController: UIViewController {
         let compactProfileHeaderRegistration = Registration<()> { [unowned self] _, _ in
             UIHostingConfigurationPolyfill(parentViewController: self) {
                 UserProfileHeaderView(
-                    profilePicture: viewModel.profilePictureSizes,
+                    profilePicture: viewModel.compactAvatar,
                     fullName: viewModel.fullName,
                     onlineOrLastSeen: viewModel.onlineOrLastSeen,
                     ageAndPlace: viewModel.ageAndPlace,

@@ -17,15 +17,19 @@
 import SmithereenAPI
 import UIKit
 
-struct ImageSizes {
-    fileprivate var sizes: [(CGSize, URL)] = []
+struct ImageSizes: Hashable {
+    fileprivate struct Entry: Hashable {
+        var size: CGSize
+        var url: URL
+    }
+    fileprivate var sizes: [Entry] = []
 
     var isEmpty: Bool {
         sizes.isEmpty
     }
 
     var aspectRatio: CGFloat {
-        sizes.last?.0.aspectRatio ?? 1
+        sizes.last?.size.aspectRatio ?? 1
     }
 
     mutating func append(size: CGFloat, url: URL?) {
@@ -34,7 +38,7 @@ struct ImageSizes {
 
     mutating func append(size: CGSize, url: URL?) {
         if let url {
-            sizes.append((size, url))
+            sizes.append(Entry(size: size, url: url))
         }
     }
 
@@ -45,7 +49,9 @@ struct ImageSizes {
     func sizeThatFits(width: CGFloat, height: CGFloat, scale: CGFloat) -> ImageLocation? {
         let proposedAspectRatio = width / height
 
-        for (size, url) in sizes {
+        for entry in sizes {
+            let size = entry.size
+            let url = entry.url
             if proposedAspectRatio >= size.aspectRatio && size.width >= width * scale {
                 return ImageLocation(url: url)
             }
@@ -53,7 +59,13 @@ struct ImageSizes {
                 return ImageLocation(url: url)
             }
         }
-        return sizes.last.map { (_ , url) in ImageLocation(url: url) }
+        return sizes.last.map { ImageLocation(url: $0.url) }
+    }
+}
+
+extension ImageSizes {
+    init(size: CGSize, url: URL) {
+        self.sizes.append(Entry(size: size, url: url))
     }
 }
 
@@ -61,8 +73,8 @@ extension Photo {
     var imageSizes: ImageSizes {
         ImageSizes(
             sizes: sizes.map {
-                (CGSize(width: $0.width, height: $0.height), $0.url)
-            }.sorted { a, b in a.0.width < b.0.width }
+                .init(size: CGSize(width: $0.width, height: $0.height), url: $0.url)
+            }.sorted { a, b in a.size.width < b.size.width }
         )
     }
 }

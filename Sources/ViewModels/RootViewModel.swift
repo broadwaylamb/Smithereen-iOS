@@ -24,8 +24,15 @@ final class RootViewModel: ObservableObject {
     let db: SmithereenDatabase
     let feedViewModel: FeedViewModel
     let errorObserver = ErrorObserver()
+    let profilePicture = AsyncImageViewModel()
 
-    @Published private var currentUser: User?
+    @Published private var currentUser: User? {
+        willSet {
+            if let newValue {
+                profilePicture.replaceImage(newValue.squareProfilePictureSizes)
+            }
+        }
+    }
 
     // periphery:ignore
     private var currentUserObservation: AnyDatabaseCancellable?
@@ -51,9 +58,4 @@ final class RootViewModel: ObservableObject {
     var profileRowTitle: String {
         currentUser?.firstName ?? String(localized: "Profile")
     }
-
-    var profilePictureSizes: ImageSizes? {
-        currentUser?.squareProfilePictureSizes
-    }
 }
-

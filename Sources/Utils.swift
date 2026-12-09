@@ -173,6 +173,13 @@ extension User {
         sizes.append(size: .infinity, url: photoMax)
         return sizes
     }
+
+    var fullProfilePictureSizes: ImageSizes {
+        var sizes = ImageSizes()
+        sizes.append(size: 200, url: photo200Orig)
+        sizes.append(size: 400, url: photo400Orig)
+        return sizes
+    }
 }
 
 func assertBackgroundThread(file: StaticString = #file, line: UInt = #line) {

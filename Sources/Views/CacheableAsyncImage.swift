@@ -60,7 +60,7 @@ final class AsyncImageViewModel: ObservableObject {
     }
 
     init(
-        sizes: ImageSizes,
+        sizes: ImageSizes = .init(),
         blurHash: BlurHash? = nil,
         cachePolicy: NSURLRequest.CachePolicy = .returnCacheDataElseLoad,
     ) {
@@ -79,6 +79,16 @@ final class AsyncImageViewModel: ObservableObject {
     private func setPhaseAnimated(_ newPhase: Phase) {
         withAnimation(.easeIn(duration: 0.2)) {
             phase = newPhase
+        }
+    }
+
+    func replaceImage(_ sizes: ImageSizes, blurHash: BlurHash? = nil) {
+        if self.sizes != sizes {
+            self.sizes = sizes
+            let blurHashImage = blurHash.flatMap {
+                UIImage(blurHash: $0, aspectRatio: sizes.aspectRatio)
+            }
+            self.phase = .empty(blurhash: blurHashImage)
         }
     }
 
@@ -192,63 +202,21 @@ struct CacheableAsyncImage<Content: View, Placeholder: View>: View {
     private var content: (Image) -> Content
     private var placeholder: () -> Placeholder
 
-    @StateObject private var phaseHolder: AsyncImageViewModel
+    @ObservedObject private var phaseHolder: AsyncImageViewModel
     @Environment(\.displayScale) private var displayScale
 
     init(
         size: CGSize,
-        sizes: ImageSizes,
+        viewModel: AsyncImageViewModel,
         blurHash: BlurHash? = nil,
         cachePolicy: NSURLRequest.CachePolicy = .returnCacheDataElseLoad,
         @ViewBuilder content: @escaping (Image) -> Content,
         @ViewBuilder placeholder: @escaping () -> Placeholder,
     ) {
         self.viewportSize = size
+        self.phaseHolder = viewModel
         self.content = content
         self.placeholder = placeholder
-
-        let aspectRatio = sizes.aspectRatio
-
-        let scale = Environment(\.displayScale).wrappedValue
-
-        func initializePhase() -> AsyncImageViewModel.Phase {
-            guard let location = sizes.sizeThatFits(size, scale: scale) else {
-                return .empty(
-                    blurhash: blurHash.flatMap {
-                        UIImage(blurHash: $0, aspectRatio: aspectRatio)
-                    }
-                )
-            }
-            switch location {
-            case .remote(let url):
-                let urlRequest = URLRequest(url: url)
-                if cachePolicy != .reloadIgnoringLocalCacheData,
-                   let cachedResponse = URLCache
-                    .smithereenMediaCache
-                    .cachedResponse(for: urlRequest),
-                   let image = UIImage(data: cachedResponse.data, scale: scale)
-                {
-                    return .success(image, location)
-                } else {
-                    return .pending(
-                        blurhash: blurHash.flatMap {
-                            UIImage(blurHash: $0, aspectRatio: aspectRatio)
-                        },
-                        location,
-                    )
-                }
-            case .bundled(let resource):
-                return .success(UIImage(resource: resource), location)
-            }
-        }
-
-        _phaseHolder = StateObject(
-            wrappedValue: AsyncImageViewModel(
-                sizes: sizes,
-                phase: initializePhase(),
-                cachePolicy: cachePolicy,
-            )
-        )
     }
 
     private var location: ImageLocation? {
@@ -282,26 +250,6 @@ struct CacheableAsyncImage<Content: View, Placeholder: View>: View {
             .onChange(of: location) { _ in
                 phaseHolder.loadImage(fitting: viewportSize, displayScale: displayScale)
             }
-    }
-}
-
-extension CacheableAsyncImage {
-    init(
-        size: CGSize,
-        url: URL,
-        cachePolicy: NSURLRequest.CachePolicy = .returnCacheDataElseLoad,
-        @ViewBuilder content: @escaping (Image) -> Content,
-        @ViewBuilder placeholder: @escaping () -> Placeholder,
-    ) {
-        var sizes = ImageSizes()
-        sizes.append(size: .infinity, url: url)
-        self.init(
-            size: size,
-            sizes: sizes,
-            cachePolicy: cachePolicy,
-            content: content,
-            placeholder: placeholder,
-        )
     }
 }
 

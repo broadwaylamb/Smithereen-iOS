@@ -43,31 +43,12 @@ private struct CaptchaPromptViewModifier: ViewModifier {
             ) { prompt in
                 let captcha = prompt.captcha
 
-                let aspectRatio = CGFloat(captcha.width) / CGFloat(captcha.height)
-                let captchaWidth: CGFloat = 260
-                let captchaHeight = captchaWidth / aspectRatio
-
                 Text(verbatim: captcha.hint)
-                CacheableAsyncImage(
-                    size: CGSize(width: captchaWidth, height: captchaHeight),
-                    url: captcha.url,
-                    cachePolicy: .reloadIgnoringLocalCacheData,
-                    content: { image in
-                        image
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                    },
-                    placeholder: {
-                        Color.clear
-                    },
-                )
-                .frame(width: captchaWidth, height: captchaHeight)
-                .padding()
+                CaptchImageView(captcha)
                 CaptchaTextField(answer: $answer) {
                     submit(prompt)
                 }
-                .frame(width: captchaWidth)
+                .frame(width: captcha.sizeForDisplay.width)
             } actions: { prompt in
                 MultiButton {
                     Button("Cancel", role: .cancel) {
@@ -81,6 +62,49 @@ private struct CaptchaPromptViewModifier: ViewModifier {
             }
             .configureCustomAlert(.default.alert(.default.alignment(.center)))
             .colorScheme(.light)
+    }
+}
+
+extension Captcha {
+    var sizeForDisplay: CGSize {
+        let aspectRatio = CGFloat(width) / CGFloat(height)
+        let captchaWidth: CGFloat = 260
+        let captchaHeight = captchaWidth / aspectRatio
+        return CGSize(width: captchaWidth, height: captchaHeight)
+    }
+}
+
+private struct CaptchImageView: View {
+    private var captcha: Captcha
+    @StateObject private var viewModel: AsyncImageViewModel
+
+    init(_ captcha: Captcha) {
+        self.captcha = captcha
+        _viewModel = StateObject(
+            wrappedValue: AsyncImageViewModel(
+                sizes: ImageSizes(size: captcha.sizeForDisplay, url: captcha.url)
+            )
+        )
+    }
+
+    var body: some View {
+        let size = captcha.sizeForDisplay
+        CacheableAsyncImage(
+            size: size,
+            viewModel: viewModel,
+            cachePolicy: .reloadIgnoringLocalCacheData,
+            content: { image in
+                image
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+            },
+            placeholder: {
+                Color.clear
+            },
+        )
+        .frame(width: size.width, height: size.height)
+        .padding()
     }
 }
 
