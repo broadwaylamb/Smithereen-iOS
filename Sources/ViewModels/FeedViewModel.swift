@@ -36,7 +36,24 @@ final class FeedViewModel: ObservableObject {
         }
     }
 
-    @Published private(set) var posts: [PostViewModel] = []
+    enum UpdateKind {
+        case post(PostViewModel)
+    }
+
+    struct Update {
+        var id: Newsfeed.Get.UpdateID
+        var kind: UpdateKind
+
+        @MainActor
+        var displayItems: [FeedDisplayItem] {
+            switch kind {
+            case .post(let postViewModel):
+                return postViewModel.displayItems
+            }
+        }
+    }
+
+    @Published private(set) var updates: [Update] = []
 
     init(api: APIService, db: SmithereenDatabase, errorObserver: ErrorObserver) {
         self.api = api
@@ -57,42 +74,43 @@ final class FeedViewModel: ObservableObject {
         )
         try db.cacheUsers(response.profiles)
 
-        // TODO: Don't replace existing posts, mutate them instead.
-        let newPosts = response.items.compactMap { update in
+        let newUpdates = response.items.compactMap { update -> Update? in
+            let kind: UpdateKind
             switch update.item {
             case .post(let postUpdate):
                 // TODO: Respect postUpdate.matchedFilters
-                postUpdate.post
+                kind = .post(PostViewModel(api: api, db: db, post: postUpdate.post))
             case .photo(_):
-                nil // TODO
+                return nil // TODO
             case .photoTag(_):
-                nil // TODO
+                return nil // TODO
             case .friend(_):
-                nil // TODO
+                return nil // TODO
             case .groupJoin(_):
-                nil // TODO
+                return nil // TODO
             case .groupCreate(_):
-                nil // TODO
+                return nil // TODO
             case .eventJoin(_):
-                nil // TODO
+                return nil // TODO
             case .eventCreate(_):
-                nil // TODO
+                return nil // TODO
             case .board(_):
-                nil // TODO
+                return nil // TODO
             case .relation(_):
-                nil // TODO
+                return nil // TODO
             }
+            return Update(id: update.id, kind: kind)
         }
 
-        let viewModels = await PostViewModel.create(
-            api: api,
-            db: db,
-            posts: newPosts,
-            profiles: response.profiles,
-        )
-
         await MainActor.run {
-            self.posts = viewModels
+            for update in newUpdates {
+                switch update.kind {
+                case .post(let viewModel):
+                    viewModel.update(profiles: response.profiles)
+                }
+            }
+            // TODO: Don't replace existing updates, mutate them instead.
+            self.updates = newUpdates
         }
     }
 

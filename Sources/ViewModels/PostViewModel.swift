@@ -19,18 +19,20 @@ import SwiftUI
 import SmithereenAPI
 
 @MainActor
-final class PostViewModel: ObservableObject, Identifiable {
-    let id: WallPostID
+final class PostViewModel: ObservableObject {
     let api: any APIService
     let db: SmithereenDatabase
-    @Published private(set) var post: WallPost
+
+    // TODO: Remove this field when https://github.com/swiftlang/swift/issues/83478 is fixed
+    private var __post: WallPost
+    @Published private(set) var post: WallPost!
 
     @Published private(set) var commentCount: Int = 0
     @Published var repostCount: Int = 0
     @Published var likeCount: Int = 0
     @Published private(set) var liked: Bool = false
     @Published var reposted = false
-    @Published private var authors: [UserID : User] = [:]
+    private var authors: LinearDictionaryWithIdentifierKeySelector<[User]> = .init()
 
     // periphery:ignore
     private var authorsObservation: AnyDatabaseCancellable?
@@ -43,43 +45,17 @@ final class PostViewModel: ObservableObject, Identifiable {
     /// This cache is only repopulated whenever the post content changes
     private(set) var parsedTextCache: ParsedTextCache
 
-    private init(
+    nonisolated init(
         api: any APIService,
         db: SmithereenDatabase,
         post: WallPost,
-        profiles: [User],
-        parsedText: ParsedTextCache,
     ) {
-        self.id = post.id
         self.api = api
         self.db = db
-        self.post = post
-        self.parsedTextCache = parsedText
-        update(from: post, profiles: profiles)
-    }
-
-    nonisolated static func create<Posts: Sequence<WallPost>>(
-        api: any APIService,
-        db: SmithereenDatabase,
-        posts: Posts,
-        profiles: [User],
-    ) async -> [PostViewModel] {
-        let postsWithRenderedTexts = posts.map {
-            // These expensive operations must run off the main thread!
-            let parsedText = parseText(topLevelPost: $0)
-            return ($0, parsedText)
-        }
-        return await MainActor.run {
-            postsWithRenderedTexts.map { (post, parsedText) in
-                PostViewModel(
-                    api: api,
-                    db: db,
-                    post: post,
-                    profiles: profiles,
-                    parsedText: parsedText,
-                )
-            }
-        }
+        self.__post = post
+        // TODO: Uncomment when https://github.com/swiftlang/swift/issues/83478 is fixed
+//        self._post = Published(wrappedValue: post)
+        self.parsedTextCache = Self.parseText(topLevelPost: post)
     }
 
     /// This function is computationally expensive and must be run off the main thread.
@@ -104,16 +80,20 @@ final class PostViewModel: ObservableObject, Identifiable {
     }
 
     private func setAuthors(_ newAuthors: [User]) {
-        var newAuthorsDict = [UserID : User]()
-        newAuthorsDict.reserveCapacity(newAuthors.count)
-        for newAuthor in newAuthors {
-            newAuthorsDict[newAuthor.id] = newAuthor
-        }
-        authors = newAuthorsDict
+        authors = .init(newAuthors)
     }
 
-    func update(from post: WallPost, profiles: [User]) {
+    func update(profiles: [User]) {
+        update(from: __post, profiles: profiles, parsedTextCache: parsedTextCache)
+    }
+
+    func update(
+        from post: WallPost,
+        profiles: [User],
+        parsedTextCache: ParsedTextCache,
+    ) {
         self.post = post
+        self.parsedTextCache = parsedTextCache
         commentCount = post.postForInteractions.comments?.count ?? 0
         repostCount = post.postForInteractions.reposts?.count ?? 0
         reposted = post.postForInteractions.reposts?.userReposted ?? false
@@ -163,6 +143,10 @@ final class PostViewModel: ObservableObject, Identifiable {
         if displayCommentButton || displayLikeButton || displayRepostButton {
             displayItems.append(.footer(Unowned(self)))
         }
+    }
+
+    var id: WallPostID {
+        post.id
     }
 
     var originalPostURL: URL {
@@ -332,13 +316,7 @@ extension User {
 }
 
 extension WallPost {
-    var selfAndReposts: LinearDictionaryWithClosureBasedKeySelector<
-        WallPostID,
-        some Sequence<WallPost>,
-    > {
-        .init(
-            ConcatenatedSequence(CollectionOfOne(self), repostHistory ?? []),
-            keySelector: \.id
-        )
+    var selfAndReposts: LinearDictionaryWithIdentifierKeySelector<some Sequence<WallPost>> {
+        .init(ConcatenatedSequence(CollectionOfOne(self), repostHistory ?? []))
     }
 }

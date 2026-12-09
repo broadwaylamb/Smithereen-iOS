@@ -131,10 +131,9 @@ private final class FeedViewController: UICollectionViewController {
         collectionView.registerCellIdentifiersForFeedDisplayItems()
         collectionView.refreshControl = topRefreshControl
 
-        viewModel.$posts.sink { [weak self] _ in
+        viewModel.update(userInitiated: false) { [weak self] in
             self?.collectionView.reloadData() // FIXME: reloadData is bad!
-        }.store(in: &cancellables)
-        viewModel.update(userInitiated: false)
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -151,8 +150,8 @@ private final class FeedViewController: UICollectionViewController {
     private func displayItem(
         forIndexPath indexPath: IndexPath,
     ) -> FeedDisplayItem {
-        let postViewModel = viewModel.posts[indexPath.section]
-        return postViewModel.displayItems[indexPath.item]
+        let feedUpdate = viewModel.updates[indexPath.section]
+        return feedUpdate.displayItems[indexPath.item]
     }
 
     private var cellFactory: FeedCellFactory {
@@ -175,14 +174,14 @@ private final class FeedViewController: UICollectionViewController {
     // MARK: UICollectionViewDataSource
 
     override func numberOfSections(in collectionView: UICollectionView) -> Int {
-        return viewModel.posts.count
+        return viewModel.updates.count
     }
 
     override func collectionView(
         _ collectionView: UICollectionView,
         numberOfItemsInSection section: Int,
     ) -> Int {
-        viewModel.posts[section].displayItems.count
+        viewModel.updates[section].displayItems.count
     }
 
     override func collectionView(

@@ -30,12 +30,11 @@ protocol LinearDictionaryDefaultInitializableKeyValueSelector
     init()
 }
 
-struct LinearDictionaryClosureBasedSelector<Element, Selected>
-    : LinearDictionaryKeyValueSelector
+struct LinearDictionaryIdentifierSelector<Element: Identifiable>
+    : LinearDictionaryDefaultInitializableKeyValueSelector
 {
-    let closure: (Element) -> Selected
-    func callAsFunction(_ element: Element) -> Selected {
-        closure(element)
+    func callAsFunction(_ element: Element) -> Element.ID {
+        element.id
     }
 }
 
@@ -88,39 +87,25 @@ struct GenericLinearDictionary<
         self.valueSelector = valueSelector
     }
 
-    init<Key>(
-        _ storage: Storage,
-        keySelector: @escaping (Storage.Element) -> Key,
-    )
+    init(_ storage: Storage)
         where
-            KeySelector == LinearDictionaryClosureBasedSelector<Storage.Element, Key>,
-            ValueSelector == LinearDictionaryIdentitySelector<Storage.Element>
+            KeySelector: LinearDictionaryDefaultInitializableKeyValueSelector,
+            ValueSelector: LinearDictionaryDefaultInitializableKeyValueSelector
     {
         self.storage = storage
-        self.keySelector = LinearDictionaryClosureBasedSelector(closure: keySelector)
-        self.valueSelector = LinearDictionaryIdentitySelector()
+        self.keySelector = .init()
+        self.valueSelector = .init()
     }
 
-    init<Key, Value>(_ storage: Storage)
-        where
-            Storage.Element == (Key, Value),
-            KeySelector == LinearDictionaryTupleKeySelector<Key, Value>,
-            ValueSelector == LinearDictionaryTupleValueSelector<Key, Value>
-    {
-        self.storage = storage
-        self.keySelector = LinearDictionaryTupleKeySelector()
-        self.valueSelector = LinearDictionaryTupleValueSelector()
-    }
-
-    init<Key, Value>()
+    init()
         where
             Storage: RangeReplaceableCollection,
-            KeySelector == LinearDictionaryTupleKeySelector<Key, Value>,
-            ValueSelector == LinearDictionaryTupleValueSelector<Key, Value>
+            KeySelector: LinearDictionaryDefaultInitializableKeyValueSelector,
+            ValueSelector: LinearDictionaryDefaultInitializableKeyValueSelector
     {
         self.storage = .init()
-        self.keySelector = LinearDictionaryTupleKeySelector()
-        self.valueSelector = LinearDictionaryTupleValueSelector()
+        self.keySelector = .init()
+        self.valueSelector = .init()
     }
 
     subscript<Key, Value>(key: Key) -> Value?
@@ -133,14 +118,43 @@ struct GenericLinearDictionary<
         }
         return nil
     }
+
+    subscript<Key, Value>(key: Key) -> Value?
+        where Key: Equatable,
+              Storage: MutableCollection & RangeReplaceableCollection,
+              Storage.Element == (Key, Value),
+              KeySelector == LinearDictionaryTupleKeySelector<Key, Value>,
+              ValueSelector == LinearDictionaryTupleValueSelector<Key, Value>
+    {
+        get {
+            storage.first { $0.0 == key }?.1
+        }
+        set {
+            for i in storage.indices {
+                let k = storage[i].0
+                if k == key {
+                    if let newValue {
+                        storage[i] = (k, newValue)
+                    } else {
+                        storage.remove(at: i)
+                    }
+                    return
+                }
+            }
+            if let newValue {
+                storage.append((key, newValue))
+            }
+        }
+    }
 }
 
-typealias LinearDictionaryWithClosureBasedKeySelector<Key: Equatable, Storage: Sequence> =
+typealias LinearDictionaryWithIdentifierKeySelector<Storage: Sequence> =
     GenericLinearDictionary<
         Storage,
-        LinearDictionaryClosureBasedSelector<Storage.Element, Key>,
+        LinearDictionaryIdentifierSelector<Storage.Element>,
         LinearDictionaryIdentitySelector<Storage.Element>,
     >
+    where Storage.Element: Identifiable
 
 typealias LinearDictionary<Key, Value, Storage: Sequence> =
     GenericLinearDictionary<
@@ -235,12 +249,6 @@ extension GenericLinearDictionary: RangeReplaceableCollection
           KeySelector: LinearDictionaryDefaultInitializableKeyValueSelector,
           ValueSelector: LinearDictionaryDefaultInitializableKeyValueSelector
 {
-    init() {
-        storage = .init()
-        keySelector = .init()
-        valueSelector = .init()
-    }
-
     mutating func replaceSubrange<C: Collection>(
         _ subrange: Range<Storage.Index>,
         with newElements: C,

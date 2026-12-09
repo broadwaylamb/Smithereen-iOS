@@ -68,18 +68,22 @@ final class WallViewModel: ObservableObject {
             )
         )
         try db.cacheUsers(wall.profiles)
-        let viewModels = await PostViewModel.create(
-            api: api,
-            db: db,
-            posts: wall.items,
-            profiles: wall.profiles,
-        )
+        let viewModels = await createPostViewModels(wall.items)
 
         await MainActor.run {
+            for viewModel in viewModels {
+                viewModel.update(profiles: wall.profiles)
+            }
             withAnimation(.easeIn) {
                 posts = viewModels
             }
         }
+    }
+
+    @concurrent
+    func createPostViewModels(_ posts: [WallPost]) async -> [PostViewModel] {
+        // We must do this off the main thread, this can be expensive
+        posts.map { PostViewModel(api: api, db: db, post: $0) }
     }
 
     func update(completion: (() -> Void)? = nil) {
