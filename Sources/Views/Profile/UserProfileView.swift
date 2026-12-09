@@ -237,6 +237,7 @@ private final class ProfileViewController: UIViewController {
             displayItemSelector: { [unowned self] in
                 self.postDisplayItem(forIndexPath: $0)!
             },
+            cellWidth: { [unowned self] in self.computeCellWidth() },
         )
     }
 
@@ -377,12 +378,7 @@ extension ProfileViewController: UICollectionViewDataSourcePrefetching {
     ) {
         for indexPath in indexPaths {
             if let postItem = postDisplayItem(forIndexPath: indexPath) {
-                postCellFactory.prefetchDisplayItem(
-                    postItem,
-                    traitCollection: traitCollection
-                ) {
-                    computeCellWidth()
-                }
+                postCellFactory.prefetchDisplayItem(postItem)
             }
         }
     }

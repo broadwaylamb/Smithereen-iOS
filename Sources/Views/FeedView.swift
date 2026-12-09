@@ -63,6 +63,24 @@ private final class FeedViewController: UICollectionViewController {
 
     private var cellFactory: FeedCellFactory!
 
+    struct ItemIdentifier: Hashable {
+        var updateID: Newsfeed.Get.UpdateID
+        var itemIndex: Int
+        var item: FeedDisplayItem
+
+        static func == (lhs: ItemIdentifier, rhs: ItemIdentifier) -> Bool {
+            lhs.updateID == rhs.updateID && lhs.itemIndex == rhs.itemIndex
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(updateID)
+            hasher.combine(itemIndex)
+        }
+    }
+
+    private var dataSource:
+        UICollectionViewDiffableDataSource<Newsfeed.Get.UpdateID, ItemIdentifier>!
+
     private nonisolated static func backgroundInsets(
         traitCollection: UITraitCollection,
         sectionIndex: Int,
@@ -107,21 +125,6 @@ private final class FeedViewController: UICollectionViewController {
         return layout
     }
 
-    struct ItemIdentifier: Hashable {
-        var updateID: Newsfeed.Get.UpdateID
-        var itemIndex: Int
-        var item: FeedDisplayItem
-
-        static func == (lhs: ItemIdentifier, rhs: ItemIdentifier) -> Bool {
-            lhs.updateID == rhs.updateID && lhs.itemIndex == rhs.itemIndex
-        }
-
-        func hash(into hasher: inout Hasher) {
-            hasher.combine(updateID)
-            hasher.combine(itemIndex)
-        }
-    }
-
     init(
         viewModel: FeedViewModel,
         palette: PaletteHolder,
@@ -146,69 +149,70 @@ private final class FeedViewController: UICollectionViewController {
         collectionView.backgroundColor = nil
         collectionView.refreshControl = topRefreshControl
 
-        viewModel.update(userInitiated: false) { [weak self] in
-            self?.collectionView.reloadData() // FIXME: reloadData is bad!
-        }
-
         cellFactory = FeedCellFactory(
             palette: palette,
             viewController: self,
             environment: { [unowned self] in self.environment },
             roundProfilePictures: { [unowned self] in self.roundProfilePictures },
-            displayItemSelector: { [unowned self] in self.displayItem(forIndexPath: $0) },
+            displayItemSelector: { [unowned self] in
+                self.dataSource.itemIdentifier(for: $0)!.item
+            },
+            cellWidth: { [unowned self] in self.computeCellWidth() }
         )
+
+        dataSource = UICollectionViewDiffableDataSource(
+            collectionView: collectionView
+        ) { [unowned self] collectionView, indexPath, itemIdentifier in
+            cellFactory.dequeueReusableCell(
+                in: collectionView,
+                viewController: self,
+                at: indexPath,
+                item: itemIdentifier.item,
+            )
+        }
+
+        viewModel.update(userInitiated: false) { [weak self] in
+            self?.updateDataSource(animated: true)
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        viewModel.update(userInitiated: false)
-    }
-
-    @objc private func pullToRefresh() {
-        viewModel.update(userInitiated: true) {
-            self.topRefreshControl.endRefreshing()
+        viewModel.update(userInitiated: false) { [weak self] in
+            self?.updateDataSource(animated: true)
         }
     }
 
-    private func displayItem(
-        forIndexPath indexPath: IndexPath,
-    ) -> FeedDisplayItem {
-        let feedUpdate = viewModel.updates[indexPath.section]
-        return feedUpdate.displayItems[indexPath.item]
+    @objc private func pullToRefresh() {
+        viewModel.update(userInitiated: true) { [weak self] in
+            self?.topRefreshControl.endRefreshing()
+            self?.updateDataSource(animated: true)
+        }
     }
 
-    private func computeCellWidth(at indexPath: IndexPath) -> CGFloat {
+    private func updateDataSource(animated: Bool) {
+        var snapshot =
+            NSDiffableDataSourceSnapshot<Newsfeed.Get.UpdateID, ItemIdentifier>()
+        for update in viewModel.updates {
+            snapshot.appendSections([update.id])
+            switch update.kind {
+            case .post(let postViewModel):
+                let items = postViewModel.displayItems.enumerated().map { (i, item) in
+                    ItemIdentifier(updateID: update.id, itemIndex: i, item: item)
+                }
+                snapshot.appendItems(items, toSection: update.id)
+            }
+        }
+        // TODO: Perform on background queue
+        dataSource.apply(snapshot, animatingDifferences: animated)
+    }
+
+    private func computeCellWidth() -> CGFloat {
         let insets = Self.backgroundInsets(
             traitCollection: traitCollection,
-            sectionIndex: indexPath.section,
+            sectionIndex: 0,
         )
         return collectionView.bounds.width - insets.leading - insets.trailing
-    }
-
-    // MARK: UICollectionViewDataSource
-
-    override func numberOfSections(in collectionView: UICollectionView) -> Int {
-        return viewModel.updates.count
-    }
-
-    override func collectionView(
-        _ collectionView: UICollectionView,
-        numberOfItemsInSection section: Int,
-    ) -> Int {
-        viewModel.updates[section].displayItems.count
-    }
-
-    override func collectionView(
-        _ collectionView: UICollectionView,
-        cellForItemAt indexPath: IndexPath,
-    ) -> UICollectionViewCell {
-        self.collectionView(collectionView, prefetchItemsAt: [indexPath])
-        return cellFactory.dequeueReusableCell(
-            in: collectionView,
-            viewController: self,
-            at: indexPath,
-            item: displayItem(forIndexPath: indexPath),
-        )
     }
 }
 
@@ -218,11 +222,8 @@ extension FeedViewController: UICollectionViewDataSourcePrefetching {
         prefetchItemsAt indexPaths: [IndexPath]
     ) {
         for indexPath in indexPaths {
-            cellFactory.prefetchDisplayItem(
-                displayItem(forIndexPath: indexPath),
-                traitCollection: traitCollection
-            ) {
-                computeCellWidth(at: indexPath)
+            if let item = dataSource.itemIdentifier(for: indexPath)?.item {
+                cellFactory.prefetchDisplayItem(item)
             }
         }
     }
@@ -232,7 +233,9 @@ extension FeedViewController: UICollectionViewDataSourcePrefetching {
         cancelPrefetchingForItemsAt indexPaths: [IndexPath]
     ) {
         for indexPath in indexPaths {
-            displayItem(forIndexPath: indexPath).cancelPrefetching()
+            if let item = dataSource.itemIdentifier(for: indexPath)?.item {
+                item.cancelPrefetching()
+            }
         }
     }
 }

@@ -17,21 +17,27 @@
 import UIKit
 import SwiftUI
 
+@MainActor
 struct FeedCellFactory {
-    var headerRegistration: CellRegistration<FeedDisplayItem.Header>
-    var textBlockRegistration: CellRegistration<FeedDisplayItem.TextBlock>
-    var mediaGridRegistration: CellRegistration<FeedDisplayItem.MediaGrid>
-    var footerRegistration: CellRegistration<FeedDisplayItem.Footer>
+    unowned var viewController: UIViewController
+    var cellWidth: () -> CGFloat
+    var headerRegistration: CellRegistration<FeedDisplayItem.Header>!
+    var textBlockRegistration: CellRegistration<FeedDisplayItem.TextBlock>!
+    var mediaGridRegistration: CellRegistration<FeedDisplayItem.MediaGrid>!
+    var footerRegistration: CellRegistration<FeedDisplayItem.Footer>!
 
-    @MainActor
     init(palette: PaletteHolder,
          viewController: UIViewController,
          environment: @escaping () -> EnvironmentValues,
          roundProfilePictures: @escaping () -> Bool,
          displayItemSelector: @escaping (IndexPath) -> FeedDisplayItem,
+         cellWidth: @escaping () -> CGFloat,
     ) {
-        headerRegistration = CellRegistration { _, item in
-            FeedItemHeaderView.Configuration(
+        self.viewController = viewController
+        self.cellWidth = cellWidth
+        headerRegistration = CellRegistration { [unowned viewController] _, item in
+            Self.prefetch(item, traitCollection: viewController.traitCollection)
+            return FeedItemHeaderView.Configuration(
                 viewModel: item.postViewModel,
                 profilePictureViewModel: item.profilePictureViewModel,
                 postKind: item.postKind,
@@ -52,8 +58,13 @@ struct FeedCellFactory {
                 environment: environment(),
             )
         }
-        mediaGridRegistration = CellRegistration { _, item in
-            MediaGridView.Configuration(
+        mediaGridRegistration = CellRegistration { [unowned viewController] _, item in
+            Self.prefetch(
+                item,
+                traitCollection: viewController.traitCollection,
+                cellWidth: cellWidth,
+            )
+            return MediaGridView.Configuration(
                 postKind: item.postKind,
                 viewModel: item.viewModel,
                 palette: palette,
@@ -67,7 +78,6 @@ struct FeedCellFactory {
         }
     }
 
-    @MainActor
     func dequeueReusableCell(
         in collectionView: UICollectionView,
         viewController: UIViewController,
@@ -102,34 +112,48 @@ struct FeedCellFactory {
         }
     }
 
-    @MainActor
-    func prefetchDisplayItem(
-        _ displayItem: FeedDisplayItem,
+    private static func prefetch(
+        _ item: FeedDisplayItem.Header,
         traitCollection: UITraitCollection,
-        computeCellWidth: () -> CGFloat
     ) {
         let metrics = FeedViewMetrics(traitCollection: traitCollection)
+        item.profilePictureViewModel.loadImage(
+            fitting: metrics.profilePictureSize(postKind: item.postKind),
+            displayScale: traitCollection.displayScale,
+        )
+    }
+
+    private static func prefetch(
+        _ item: FeedDisplayItem.MediaGrid,
+        traitCollection: UITraitCollection,
+        cellWidth: () -> CGFloat,
+    ) {
+        let metrics = FeedViewMetrics(traitCollection: traitCollection)
+        item.viewModel.loadPreviews(
+            baseSize: metrics.mediaGridRect(
+                postKind: item.postKind,
+                proposedCellSize: CGSize(
+                    width: cellWidth(),
+                    height: .greatestFiniteMagnitude
+                ),
+                layout: item.viewModel.layout,
+            ).size,
+            gap: metrics.mediaGridGap,
+            displayScale: traitCollection.displayScale,
+        )
+    }
+
+    func prefetchDisplayItem(_ displayItem: FeedDisplayItem) {
         switch displayItem {
         case .header(let item):
-            item.profilePictureViewModel.loadImage(
-                fitting: metrics.profilePictureSize(postKind: item.postKind),
-                displayScale: traitCollection.displayScale,
-            )
+            Self.prefetch(item, traitCollection: viewController.traitCollection)
         case .textBlock:
             break
         case .mediaGrid(let item):
-            let cellWidth = computeCellWidth()
-            item.viewModel.loadPreviews(
-                baseSize: metrics.mediaGridRect(
-                    postKind: item.postKind,
-                    proposedCellSize: CGSize(
-                        width: cellWidth,
-                        height: .greatestFiniteMagnitude
-                    ),
-                    layout: item.viewModel.layout,
-                ).size,
-                gap: metrics.mediaGridGap,
-                displayScale: traitCollection.displayScale,
+            Self.prefetch(
+                item,
+                traitCollection: viewController.traitCollection,
+                cellWidth: cellWidth,
             )
         case .footer:
             break
