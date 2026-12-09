@@ -28,6 +28,29 @@ struct FeedViewMetrics {
         traitCollection.horizontalSizeClass == .regular ? 13 : 0
     }
 
+    var footerSeparatorInsets: NSDirectionalEdgeInsets {
+        NSDirectionalEdgeInsets(
+            top: 0,
+            leading: horizontalInset + 3,
+            bottom: 0,
+            trailing: 0,
+        )
+    }
+
+    func bottomOffset(before nextItem: FeedDisplayItem?) -> CGFloat {
+        let isWide = traitCollection.horizontalSizeClass == .regular
+        return switch nextItem {
+        case .footer where isWide:
+            15
+        case nil where isWide:
+            14
+        case nil:
+            11
+        default:
+            0
+        }
+    }
+
     func totalRepostOffset(postKind: PostKind) -> CGFloat {
         let level = switch postKind {
         case .regular:

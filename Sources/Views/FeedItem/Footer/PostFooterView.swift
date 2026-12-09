@@ -29,14 +29,8 @@ struct PostFooterView: View {
             )
         )
         if horizontalSizeClass == .regular {
-            VStack(spacing: 0) {
-                palette.postFooterSeparator
-                    .frame(width: .infinity, height: 1)
-                    .padding(.leading, metrics.horizontalInset + 3)
-                RegularPostFooterView(viewModel: viewModel)
-                    .padding(.horizontal, metrics.horizontalInset)
-            }
-            .padding(.top, 15)
+            RegularPostFooterView(viewModel: viewModel)
+                .padding(.horizontal, metrics.horizontalInset)
         } else {
             CompactPostFooterView(viewModel: viewModel)
                 .padding(.horizontal, metrics.horizontalInset)

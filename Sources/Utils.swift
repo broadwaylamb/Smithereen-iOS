@@ -183,3 +183,20 @@ func assertBackgroundThread(file: StaticString = #file, line: UInt = #line) {
         line: line,
     )
 }
+
+@propertyWrapper
+final class Lateinit<T> {
+    private var _value: T?
+
+    var wrappedValue: T {
+        get {
+            if let _value {
+                return _value
+            }
+            fatalError("Accessing uninitialized value of \(self)")
+        }
+        set {
+            _value = newValue
+        }
+    }
+}

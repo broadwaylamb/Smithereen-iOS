@@ -31,6 +31,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
         var postKind: PostKind
         var block: RichText.FlattenedBlock
         var previousItem: FeedDisplayItem
+        var nextItem: FeedDisplayItem?
         var text: AttributedString
         var environment: EnvironmentValues
 
@@ -41,6 +42,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
             postKind: PostKind,
             block: RichText.FlattenedBlock,
             previousItem: FeedDisplayItem,
+            nextItem: FeedDisplayItem?,
             palette: PaletteHolder,
             traitCollection: UITraitCollection,
             environment: EnvironmentValues
@@ -48,6 +50,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
             self.postKind = postKind
             self.block = block
             self.previousItem = previousItem
+            self.nextItem = nextItem
             self.palette = palette
             self.environment = environment
 
@@ -85,6 +88,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
                 postKind: postKind,
                 block: block,
                 previousItem: previousItem,
+                nextItem: nextItem,
                 palette: palette,
                 traitCollection: state.traitCollection,
                 environment: environment,
@@ -165,10 +169,18 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
         }
         textView.textContainerInset = textContainerInset
         paletteDidUpdate(configuration.palette.palette)
+        traitCollectionDidChange(traitCollection)
     }
 
     private func paletteDidUpdate(_ palette: Palette) {
         textView.tintColor = palette.$accent.uiColor
+        setNeedsDisplay()
+    }
+
+    override func traitCollectionDidChange(
+        _ previousTraitCollection: UITraitCollection?
+    ) {
+        super.traitCollectionDidChange(previousTraitCollection)
         setNeedsDisplay()
     }
 
@@ -247,15 +259,19 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         CGSize(
             width: size.width,
-            height: topOffset + contentViewSize(proposedWidth: size.width).height,
+            height: topOffset
+                + contentViewSize(proposedWidth: size.width).height
+                + metrics.bottomOffset(before: configuration.nextItem),
         )
     }
 
     override func draw(_ rect: CGRect) {
         super.draw(rect)
+        let bottomOffset = metrics.bottomOffset(before: configuration.nextItem)
         drawRepostVerticalLines(
             postKind: configuration.postKind,
             topInset: 0,
+            bottomInset: bottomOffset,
             palette: configuration.palette.palette,
             traitCollection: traitCollection,
         )
@@ -279,8 +295,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
                 let y: CGFloat = switch configuration.previousItem {
                 case .header:
                     13
-                case .textBlock(let item)
-                    where item.block.quoteLevel >= level + 1:
+                case .textBlock(let item) where item.block.quoteLevel >= level + 1:
                     0
                 default:
                     metrics.paragraphSpacing
@@ -288,7 +303,7 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
                 context.addLines(
                     between: [
                         CGPoint(x: offset, y: y),
-                        CGPoint(x: offset, y: bounds.height)
+                        CGPoint(x: offset, y: bounds.height - bottomOffset)
                     ]
                 )
                 context.strokePath()

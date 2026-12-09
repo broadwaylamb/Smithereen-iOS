@@ -78,8 +78,11 @@ private final class FeedViewController: UICollectionViewController {
         }
     }
 
-    private var dataSource:
-        UICollectionViewDiffableDataSource<Newsfeed.Get.UpdateID, ItemIdentifier>!
+    typealias DataSource =
+        UICollectionViewDiffableDataSource<Newsfeed.Get.UpdateID, ItemIdentifier>
+
+    @Lateinit
+    private var dataSource: DataSource
 
     private nonisolated static func backgroundInsets(
         traitCollection: UITraitCollection,
@@ -94,30 +97,25 @@ private final class FeedViewController: UICollectionViewController {
         )
     }
 
-    private static func createLayout() -> UICollectionViewCompositionalLayout {
+    private static func createLayout(
+        dataSource: Lateinit<DataSource>,
+    ) -> UICollectionViewCompositionalLayout {
         let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
-            let itemLayoutSize = NSCollectionLayoutSize(
-                widthDimension: .fractionalWidth(1),
-                heightDimension: .estimated(100),
+            .feedItemSection(
+                layoutEnvironment: layoutEnv,
+                insets: backgroundInsets(
+                    traitCollection: layoutEnv.traitCollection,
+                    sectionIndex: sectionIndex
+                ),
+                isWallPostFooter: { indexPath in
+                    switch dataSource.wrappedValue.itemIdentifier(for: indexPath)?.item {
+                    case .footer:
+                        true
+                    default:
+                        false
+                    }
+                }
             )
-            let item = NSCollectionLayoutItem(layoutSize: itemLayoutSize)
-            let group = NSCollectionLayoutGroup.vertical(
-                layoutSize: itemLayoutSize,
-                subitems: [item],
-            )
-            let section = NSCollectionLayoutSection(group: group)
-
-            let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
-                .background(elementKind: .feedSectionBackgroundView)
-
-            sectionBackgroundDecoration.contentInsets = backgroundInsets(
-                traitCollection: layoutEnv.traitCollection,
-                sectionIndex: sectionIndex
-            )
-            section.decorationItems = [sectionBackgroundDecoration]
-
-            section.contentInsets = sectionBackgroundDecoration.contentInsets
-            return section
         }
         layout.registerDecorationView(
             ofKind: CollectionViewDecorationKind.feedSectionBackgroundView
@@ -133,7 +131,7 @@ private final class FeedViewController: UICollectionViewController {
         self.viewModel = viewModel
         self.palette = palette
         self.environment = environment
-        let layout = Self.createLayout()
+        let layout = Self.createLayout(dataSource: self._dataSource)
         super.init(collectionViewLayout: layout)
         topRefreshControl
             .addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
@@ -155,7 +153,7 @@ private final class FeedViewController: UICollectionViewController {
             environment: { [unowned self] in self.environment },
             roundProfilePictures: { [unowned self] in self.roundProfilePictures },
             displayItemSelector: { [unowned self] in
-                self.dataSource.itemIdentifier(for: $0)!.item
+                self.dataSource.itemIdentifier(for: $0)?.item
             },
             cellWidth: { [unowned self] in self.computeCellWidth() }
         )
@@ -213,6 +211,45 @@ private final class FeedViewController: UICollectionViewController {
             sectionIndex: 0,
         )
         return collectionView.bounds.width - insets.leading - insets.trailing
+    }
+}
+
+extension NSCollectionLayoutSection {
+    static func feedItemSection(
+        layoutEnvironment: any NSCollectionLayoutEnvironment,
+        insets: NSDirectionalEdgeInsets,
+        isWallPostFooter: @escaping (IndexPath) -> Bool,
+    ) -> NSCollectionLayoutSection {
+        let isWide = layoutEnvironment.traitCollection.horizontalSizeClass == .regular
+        var configuration =
+            UICollectionLayoutListConfiguration(appearance: .grouped)
+        configuration.itemSeparatorHandler = { indexPath, config in
+            var config = config
+            config.bottomSeparatorVisibility = .hidden
+            if isWide && isWallPostFooter(indexPath) {
+                let metrics =
+                    FeedViewMetrics(traitCollection: layoutEnvironment.traitCollection)
+                config.topSeparatorInsets = metrics.footerSeparatorInsets
+                config.topSeparatorVisibility = .visible
+            } else {
+                config.topSeparatorVisibility = .hidden
+            }
+            return config
+        }
+
+        let section = NSCollectionLayoutSection.list(
+            using: configuration,
+            layoutEnvironment: layoutEnvironment
+        )
+
+        let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
+            .background(elementKind: .feedSectionBackgroundView)
+
+        sectionBackgroundDecoration.contentInsets = insets
+        section.decorationItems = [sectionBackgroundDecoration]
+        section.contentInsets = insets
+
+        return section
     }
 }
 

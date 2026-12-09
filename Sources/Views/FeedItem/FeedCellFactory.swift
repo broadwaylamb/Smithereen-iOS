@@ -30,47 +30,64 @@ struct FeedCellFactory {
          viewController: UIViewController,
          environment: @escaping () -> EnvironmentValues,
          roundProfilePictures: @escaping () -> Bool,
-         displayItemSelector: @escaping (IndexPath) -> FeedDisplayItem,
+         displayItemSelector: @escaping (IndexPath) -> FeedDisplayItem?,
          cellWidth: @escaping () -> CGFloat,
     ) {
         self.viewController = viewController
         self.cellWidth = cellWidth
-        headerRegistration = CellRegistration { [unowned viewController] _, item in
-            Self.prefetch(item, traitCollection: viewController.traitCollection)
-            return FeedItemHeaderView.Configuration(
-                viewModel: item.postViewModel,
-                profilePictureViewModel: item.profilePictureViewModel,
-                postKind: item.postKind,
-                palette: palette,
-                roundProfilePictures: roundProfilePictures(),
-                environment: environment(),
+
+        func previousItem(_ indexPath: IndexPath) -> FeedDisplayItem? {
+            displayItemSelector(
+                IndexPath(item: indexPath.item - 1, section: indexPath.section)
             )
         }
-        textBlockRegistration = CellRegistration { indexPath, item in
-            PostTextBlockView.Configuration(
-                postKind: item.postKind,
-                block: item.block,
-                previousItem: displayItemSelector(
-                    IndexPath(item: indexPath.item - 1, section: indexPath.section)
-                ),
-                palette: palette,
-                traitCollection: viewController.traitCollection,
-                environment: environment(),
+
+        func nextItem(_ indexPath: IndexPath) -> FeedDisplayItem? {
+            displayItemSelector(
+                IndexPath(item: indexPath.item + 1, section: indexPath.section)
             )
         }
-        mediaGridRegistration = CellRegistration { [unowned viewController] _, item in
-            Self.prefetch(
-                item,
-                traitCollection: viewController.traitCollection,
-                cellWidth: cellWidth,
-            )
-            return MediaGridView.Configuration(
-                postKind: item.postKind,
-                viewModel: item.viewModel,
-                palette: palette,
-            )
-        }
-        footerRegistration = CellRegistration { _, item in
+
+        headerRegistration =
+            CellRegistration { [unowned viewController] indexPath, item in
+                Self.prefetch(item, traitCollection: viewController.traitCollection)
+                return FeedItemHeaderView.Configuration(
+                    viewModel: item.postViewModel,
+                    profilePictureViewModel: item.profilePictureViewModel,
+                    postKind: item.postKind,
+                    nextItem: nextItem(indexPath),
+                    palette: palette,
+                    roundProfilePictures: roundProfilePictures(),
+                    environment: environment(),
+                )
+            }
+        textBlockRegistration =
+            CellRegistration { [unowned viewController] indexPath, item in
+                PostTextBlockView.Configuration(
+                    postKind: item.postKind,
+                    block: item.block,
+                    previousItem: previousItem(indexPath)!,
+                    nextItem: nextItem(indexPath),
+                    palette: palette,
+                    traitCollection: viewController.traitCollection,
+                    environment: environment(),
+                )
+            }
+        mediaGridRegistration =
+            CellRegistration { [unowned viewController] indexPath, item in
+                Self.prefetch(
+                    item,
+                    traitCollection: viewController.traitCollection,
+                    cellWidth: cellWidth,
+                )
+                return MediaGridView.Configuration(
+                    postKind: item.postKind,
+                    viewModel: item.viewModel,
+                    nextItem: nextItem(indexPath),
+                    palette: palette,
+                )
+            }
+        footerRegistration = CellRegistration { [unowned viewController]  _, item in
             UIHostingConfigurationPolyfill(parentViewController: viewController) {
                 PostFooterView(viewModel: item.postViewModel)
             }

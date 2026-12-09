@@ -22,6 +22,7 @@ final class MediaGridView: UIView, @MainActor ContentView {
     struct Configuration: UIContentConfiguration {
         var postKind: PostKind
         var viewModel: MediaGridViewModel
+        var nextItem: FeedDisplayItem?
         var palette: PaletteHolder
 
         func makeContentView() -> any UIView & UIContentView {
@@ -122,7 +123,7 @@ final class MediaGridView: UIView, @MainActor ContentView {
             .store(in: &disposeBag)
 
         paletteDidUpdate(configuration.palette.palette)
-        traitCollectionDidChange(nil)
+        traitCollectionDidChange(traitCollection)
         setNeedsLayout()
     }
 
@@ -156,6 +157,7 @@ final class MediaGridView: UIView, @MainActor ContentView {
         for label in videoDurationLabels {
             label.layer.cornerRadius = cornerRadius
         }
+        setNeedsDisplay()
     }
 
     private var topOffset: CGFloat {
@@ -201,7 +203,7 @@ final class MediaGridView: UIView, @MainActor ContentView {
             postKind: configuration.postKind,
             proposedCellSize: size,
             layout: configuration.viewModel.layout,
-        ).height
+        ).height + metrics.bottomOffset(before: configuration.nextItem)
         return CGSize(width: size.width, height: height)
     }
 
@@ -211,6 +213,7 @@ final class MediaGridView: UIView, @MainActor ContentView {
         drawRepostVerticalLines(
             postKind: configuration.postKind,
             topInset: 0,
+            bottomInset: metrics.bottomOffset(before: configuration.nextItem),
             palette: configuration.palette.palette,
             traitCollection: traitCollection,
         )

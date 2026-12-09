@@ -102,31 +102,54 @@ private final class ProfileViewController: UIViewController {
         _ viewModel: UserProfileViewModel,
         _ wallViewModel: WallViewModel,
     ) -> UICollectionViewCompositionalLayout {
+        func isCompactProfileHeader(_ indexPath: IndexPath) -> Bool {
+            indexPath.section == 0 && indexPath.item < viewModel.displayItems.count - 1
+        }
+
         let layout = UICollectionViewCompositionalLayout { sectionIndex, layoutEnv in
             let isWide = layoutEnv.traitCollection.horizontalSizeClass == .regular
+            let topInset: CGFloat =
+                switch sectionIndex {
+                case 0 where isWide:
+                    11
+                case wallViewModel.wallModeSelectorSectionIndex where !isWide:
+                    // Spacing between the header and the wall mode selector
+                    19
+                default:
+                    0
+                }
+            let insets = NSDirectionalEdgeInsets(
+                top: topInset,
+                leading: isWide ? 13 : 0,
+                bottom: isWide ? 13 : 2, // Inter-section spacing
+                trailing: isWide ? 13 : 0,
+            )
+            if sectionIndex > wallViewModel.wallModeSelectorSectionIndex {
+                return .feedItemSection(
+                    layoutEnvironment: layoutEnv,
+                    insets: insets,
+                    isWallPostFooter: { indexPath in
+                        indexPath.section >= 2 && indexPath.item == wallViewModel
+                            .filteredPosts[indexPath.section - 2]
+                            .displayItems
+                            .count - 1
+                    }
+                )
+            }
             var configuration =
                 UICollectionLayoutListConfiguration(appearance: .grouped)
-            configuration.itemSeparatorHandler = { indexPath, separatorConfiguration in
-                var newConf = separatorConfiguration
-                if isWide {
-                    // TODO: In some sections there should be separators
-                    newConf.topSeparatorVisibility = .hidden
-                    newConf.bottomSeparatorVisibility = .hidden
+            configuration.itemSeparatorHandler = { indexPath, config in
+                var config = config
+                config.topSeparatorVisibility = .hidden
+                if isCompactProfileHeader(indexPath) {
+                    config.bottomSeparatorInsets = .zero
+                    config.bottomSeparatorInsets.leading = 7
+                    config.bottomSeparatorVisibility = .visible
                 } else {
-                    if indexPath.section == 0 && indexPath.item < viewModel.displayItems.count - 1 {
-                        newConf.bottomSeparatorInsets = NSDirectionalEdgeInsets(
-                            top: 0,
-                            leading: 7,
-                            bottom: 0,
-                            trailing: 0,
-                        )
-                    }
-                    if indexPath.section > 1 &&
-                        indexPath.item < wallViewModel.filteredPosts[indexPath.section - 2].displayItems.count - 1 {
-                        newConf.bottomSeparatorVisibility = .hidden
-                    }
+                    config.bottomSeparatorVisibility = .hidden
                 }
-                return newConf
+
+                return config
             }
 
             let section = NSCollectionLayoutSection.list(
@@ -137,28 +160,15 @@ private final class ProfileViewController: UIViewController {
             let sectionBackgroundDecoration = NSCollectionLayoutDecorationItem
                 .background(elementKind: .feedSectionBackgroundView)
 
-            if isWide {
-                sectionBackgroundDecoration.contentInsets = NSDirectionalEdgeInsets(
-                    top: sectionIndex == 0 ? 11 : 0,
-                    leading: 13,
-                    bottom: 13, // Inter-section spacing
-                    trailing: 13,
-                )
-                if sectionIndex != wallViewModel.wallModeSelectorSectionIndex {
-                    section.decorationItems = [sectionBackgroundDecoration]
-                } else {
-                    section.decorationItems = []
-                }
+            sectionBackgroundDecoration.contentInsets = insets
+
+            if isWide && sectionIndex == wallViewModel.wallModeSelectorSectionIndex {
+                section.decorationItems = []
             } else {
-                sectionBackgroundDecoration.contentInsets = .zero
-                if sectionIndex == wallViewModel.wallModeSelectorSectionIndex {
-                    // Spacing between the header and the wall mode selector
-                    sectionBackgroundDecoration.contentInsets.top = 19
-                }
                 section.decorationItems = [sectionBackgroundDecoration]
             }
 
-            section.contentInsets = sectionBackgroundDecoration.contentInsets
+            section.contentInsets = insets
 
             return section
         }
@@ -237,7 +247,7 @@ private final class ProfileViewController: UIViewController {
             environment: { [unowned self] in self.environment },
             roundProfilePictures: { [unowned self] in self.roundProfilePictures },
             displayItemSelector: { [unowned self] in
-                self.postDisplayItem(forIndexPath: $0)!
+                self.postDisplayItem(forIndexPath: $0)
             },
             cellWidth: { [unowned self] in self.computeCellWidth() },
         )

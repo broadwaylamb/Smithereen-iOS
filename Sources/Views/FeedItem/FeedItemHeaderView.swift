@@ -25,6 +25,7 @@ final class FeedItemHeaderView: UIView, @MainActor ContentView {
         var viewModel: PostViewModel
         var profilePictureViewModel: AsyncImageViewModel
         var postKind: PostKind
+        var nextItem: FeedDisplayItem?
         var palette: PaletteHolder
         var roundProfilePictures: Bool
         var environment: EnvironmentValues
@@ -330,6 +331,7 @@ final class FeedItemHeaderView: UIView, @MainActor ContentView {
         drawRepostVerticalLines(
             postKind: configuration.postKind,
             topInset: topInset,
+            bottomInset: metrics.bottomOffset(before: configuration.nextItem),
             palette: configuration.palette.palette,
             traitCollection: traitCollection
         )
@@ -388,7 +390,7 @@ final class FeedItemHeaderView: UIView, @MainActor ContentView {
             authorNameLabel.sizeThatFits(availableTitleSize).height
                 + grayTextTopSpacing
                 + dateLabel.sizeThatFits(availableTitleSize).height,
-        )
+        ) + metrics.bottomOffset(before: configuration.nextItem)
 
         return CGSize(width: size.width, height: height)
     }
@@ -414,6 +416,7 @@ extension UIView {
     func drawRepostVerticalLines(
         postKind: PostKind,
         topInset: CGFloat,
+        bottomInset: CGFloat,
         palette: Palette,
         traitCollection: UITraitCollection
     ) {
@@ -439,7 +442,7 @@ extension UIView {
                 context.addLines(
                     between: [
                         CGPoint(x: offset, y: y),
-                        CGPoint(x: offset, y: bounds.height)
+                        CGPoint(x: offset, y: bounds.height - bottomInset)
                     ]
                 )
                 context.strokePath()
