@@ -18,87 +18,115 @@ import UIKit
 import SwiftUI
 
 struct FeedCellFactory {
-    var palette: PaletteHolder
-    var environment: EnvironmentValues
-    var roundProfilePictures: Bool
-    var traitCollection: UITraitCollection
+    var headerRegistration: CellRegistration<FeedDisplayItem.Header>
+    var textBlockRegistration: CellRegistration<FeedDisplayItem.TextBlock>
+    var mediaGridRegistration: CellRegistration<FeedDisplayItem.MediaGrid>
+    var footerRegistration: CellRegistration<FeedDisplayItem.Footer>
+
+    @MainActor
+    init(palette: PaletteHolder,
+         viewController: UIViewController,
+         environment: @escaping () -> EnvironmentValues,
+         roundProfilePictures: @escaping () -> Bool,
+         displayItemSelector: @escaping (IndexPath) -> FeedDisplayItem,
+    ) {
+        headerRegistration = CellRegistration { _, item in
+            FeedItemHeaderView.Configuration(
+                viewModel: item.postViewModel,
+                profilePictureViewModel: item.profilePictureViewModel,
+                postKind: item.postKind,
+                palette: palette,
+                roundProfilePictures: roundProfilePictures(),
+                environment: environment(),
+            )
+        }
+        textBlockRegistration = CellRegistration { indexPath, item in
+            PostTextBlockView.Configuration(
+                postKind: item.postKind,
+                block: item.block,
+                previousItem: displayItemSelector(
+                    IndexPath(item: indexPath.item - 1, section: indexPath.section)
+                ),
+                palette: palette,
+                traitCollection: viewController.traitCollection,
+                environment: environment(),
+            )
+        }
+        mediaGridRegistration = CellRegistration { _, item in
+            MediaGridView.Configuration(
+                postKind: item.postKind,
+                viewModel: item.viewModel,
+                palette: palette,
+            )
+        }
+        footerRegistration = CellRegistration { _, item in
+            UIHostingConfigurationPolyfill(parentViewController: viewController) {
+                PostFooterView(viewModel: item.postViewModel)
+            }
+            .margins(.all, 0)
+        }
+    }
 
     @MainActor
     func dequeueReusableCell(
         in collectionView: UICollectionView,
         viewController: UIViewController,
         at indexPath: IndexPath,
-        displayItemSelector: (IndexPath) -> FeedDisplayItem,
+        item: FeedDisplayItem,
     ) -> UICollectionViewCell {
-        let currentDisplayItem = displayItemSelector(indexPath)
-        let cell = collectionView.dequeueReusableCell(
-            withReuseIdentifier: currentDisplayItem.cellReuseIdentifier,
-            for: indexPath
-        )
-        switch currentDisplayItem {
-        case .header(let postViewModel, let postKind, let profilePictureViewModel):
-            cell.contentConfiguration = FeedItemHeaderView.Configuration(
-                viewModel: postViewModel.value,
-                profilePictureViewModel: profilePictureViewModel,
-                postKind: postKind,
-                palette: palette,
-                roundProfilePictures: roundProfilePictures,
-                environment: environment,
+        switch item {
+        case .header(let header):
+            collectionView.dequeueConfiguredReusableCell(
+                using: headerRegistration,
+                for: indexPath,
+                item: header,
             )
-            return cell
-        case .textBlock(let postKind, let block):
-            cell.contentConfiguration = PostTextBlockView.Configuration(
-                postKind: postKind,
-                block: block,
-                previousItem: displayItemSelector(
-                    IndexPath(item: indexPath.item - 1, section: indexPath.section)
-                ),
-                palette: palette,
-                traitCollection: traitCollection,
-                environment: environment,
+        case .textBlock(let textBlock):
+            collectionView.dequeueConfiguredReusableCell(
+                using: textBlockRegistration,
+                for: indexPath,
+                item: textBlock,
             )
-            return cell
-        case .mediaGrid(let postKind, let mediaGridViewModel):
-            cell.contentConfiguration = MediaGridView.Configuration(
-                postKind: postKind,
-                viewModel: mediaGridViewModel,
-                palette: palette,
+        case .mediaGrid(let mediaGrid):
+            collectionView.dequeueConfiguredReusableCell(
+                using: mediaGridRegistration,
+                for: indexPath,
+                item: mediaGrid,
             )
-            return cell
-        case .footer(let postViewModel):
-            cell.contentConfiguration =
-            UIHostingConfigurationPolyfill(parentViewController: viewController) {
-                PostFooterView(viewModel: postViewModel.value)
-            }
-            .margins(.all, 0)
-            return cell
+        case .footer(let footer):
+            collectionView.dequeueConfiguredReusableCell(
+                using: footerRegistration,
+                for: indexPath,
+                item: footer,
+            )
         }
     }
 
     @MainActor
     func prefetchDisplayItem(
         _ displayItem: FeedDisplayItem,
+        traitCollection: UITraitCollection,
         computeCellWidth: () -> CGFloat
     ) {
         let metrics = FeedViewMetrics(traitCollection: traitCollection)
         switch displayItem {
-        case .header(_, let postKind, let profilePictureViewModel):
-            profilePictureViewModel.loadImage(
-                fitting: metrics.profilePictureSize(postKind: postKind),
+        case .header(let item):
+            item.profilePictureViewModel.loadImage(
+                fitting: metrics.profilePictureSize(postKind: item.postKind),
                 displayScale: traitCollection.displayScale,
             )
         case .textBlock:
             break
-        case .mediaGrid(let postKind, let mediaGridViewModel):
+        case .mediaGrid(let item):
             let cellWidth = computeCellWidth()
-            mediaGridViewModel.loadPreviews(
+            item.viewModel.loadPreviews(
                 baseSize: metrics.mediaGridRect(
-                    postKind: postKind,
+                    postKind: item.postKind,
                     proposedCellSize: CGSize(
                         width: cellWidth,
                         height: .greatestFiniteMagnitude
                     ),
-                    layout: mediaGridViewModel.layout,
+                    layout: item.viewModel.layout,
                 ).size,
                 gap: metrics.mediaGridGap,
                 displayScale: traitCollection.displayScale,
@@ -110,48 +138,17 @@ struct FeedCellFactory {
 }
 
 extension FeedDisplayItem {
-    var cellReuseIdentifier: CellReuseIdentifier<UICollectionViewCell> {
-        switch self {
-        case .header:
-            return .feedItemHeader
-        case .textBlock:
-            return .postTextBlock
-        case .mediaGrid:
-            return .mediaGrid
-        case .footer:
-            return .postFooter
-        }
-    }
-
     @MainActor
     func cancelPrefetching() {
         switch self {
-        case .header(_, _, let profilePictureViewModel):
-            profilePictureViewModel.cancelLoading()
+        case .header(let item):
+            item.profilePictureViewModel.cancelLoading()
         case .textBlock:
             break
-        case .mediaGrid(_, let mediaGridViewModel):
-            mediaGridViewModel.cancelLoadingPreviews()
+        case .mediaGrid(let item):
+            item.viewModel.cancelLoadingPreviews()
         case .footer:
             break
         }
-    }
-}
-
-extension CellReuseIdentifier<UICollectionViewCell> {
-    static let feedItemHeader = Self(rawValue: "feedItemHeader")
-    static let postTextBlock = Self(rawValue: "postTextBlock")
-    static let mediaGrid = Self(rawValue: "mediaGrid")
-    static let postFooter = Self(rawValue: "postFooter")
-}
-
-extension UICollectionView {
-    func registerCellIdentifiersForFeedDisplayItems() {
-        registerReuseIdentifiers(
-            CellReuseIdentifier.feedItemHeader,
-            CellReuseIdentifier.postTextBlock,
-            CellReuseIdentifier.mediaGrid,
-            CellReuseIdentifier.postFooter,
-        )
     }
 }

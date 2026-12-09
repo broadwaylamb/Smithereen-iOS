@@ -19,8 +19,7 @@ import MediaGridLayout
 import Combine
 
 final class MediaGridView: UIView, @MainActor ContentView {
-    @MainActor
-    struct Configuration: @MainActor UIContentConfiguration {
+    struct Configuration: UIContentConfiguration {
         var postKind: PostKind
         var viewModel: MediaGridViewModel
         var palette: PaletteHolder

@@ -16,6 +16,7 @@
 
 import SwiftUI
 import Combine
+import SmithereenAPI
 
 struct FeedView: View {
     @ObservedObject var viewModel: FeedViewModel
@@ -60,7 +61,7 @@ private final class FeedViewController: UICollectionViewController {
 
     private let topRefreshControl = UIRefreshControl()
 
-    private var cancellables = Set<AnyCancellable>()
+    private var cellFactory: FeedCellFactory!
 
     private nonisolated static func backgroundInsets(
         traitCollection: UITraitCollection,
@@ -106,6 +107,21 @@ private final class FeedViewController: UICollectionViewController {
         return layout
     }
 
+    struct ItemIdentifier: Hashable {
+        var updateID: Newsfeed.Get.UpdateID
+        var itemIndex: Int
+        var item: FeedDisplayItem
+
+        static func == (lhs: ItemIdentifier, rhs: ItemIdentifier) -> Bool {
+            lhs.updateID == rhs.updateID && lhs.itemIndex == rhs.itemIndex
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(updateID)
+            hasher.combine(itemIndex)
+        }
+    }
+
     init(
         viewModel: FeedViewModel,
         palette: PaletteHolder,
@@ -128,12 +144,19 @@ private final class FeedViewController: UICollectionViewController {
         super.viewDidLoad()
         collectionView.prefetchDataSource = self
         collectionView.backgroundColor = nil
-        collectionView.registerCellIdentifiersForFeedDisplayItems()
         collectionView.refreshControl = topRefreshControl
 
         viewModel.update(userInitiated: false) { [weak self] in
             self?.collectionView.reloadData() // FIXME: reloadData is bad!
         }
+
+        cellFactory = FeedCellFactory(
+            palette: palette,
+            viewController: self,
+            environment: { [unowned self] in self.environment },
+            roundProfilePictures: { [unowned self] in self.roundProfilePictures },
+            displayItemSelector: { [unowned self] in self.displayItem(forIndexPath: $0) },
+        )
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -152,15 +175,6 @@ private final class FeedViewController: UICollectionViewController {
     ) -> FeedDisplayItem {
         let feedUpdate = viewModel.updates[indexPath.section]
         return feedUpdate.displayItems[indexPath.item]
-    }
-
-    private var cellFactory: FeedCellFactory {
-        FeedCellFactory(
-            palette: palette,
-            environment: environment,
-            roundProfilePictures: roundProfilePictures,
-            traitCollection: traitCollection,
-        )
     }
 
     private func computeCellWidth(at indexPath: IndexPath) -> CGFloat {
@@ -193,7 +207,7 @@ private final class FeedViewController: UICollectionViewController {
             in: collectionView,
             viewController: self,
             at: indexPath,
-            displayItemSelector: self.displayItem(forIndexPath:)
+            item: displayItem(forIndexPath: indexPath),
         )
     }
 }
@@ -204,7 +218,10 @@ extension FeedViewController: UICollectionViewDataSourcePrefetching {
         prefetchItemsAt indexPaths: [IndexPath]
     ) {
         for indexPath in indexPaths {
-            cellFactory.prefetchDisplayItem(displayItem(forIndexPath: indexPath)) {
+            cellFactory.prefetchDisplayItem(
+                displayItem(forIndexPath: indexPath),
+                traitCollection: traitCollection
+            ) {
                 computeCellWidth(at: indexPath)
             }
         }

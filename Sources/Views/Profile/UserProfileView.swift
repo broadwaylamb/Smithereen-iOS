@@ -96,6 +96,8 @@ private final class ProfileViewController: UIViewController {
             .constraint(equalTo: wallCollectionView.leadingAnchor)
     ]
 
+    var postCellFactory: FeedCellFactory!
+
     private static func createWallCollectionViewLayout(
         _ viewModel: UserProfileViewModel,
         _ wallViewModel: WallViewModel,
@@ -208,7 +210,6 @@ private final class ProfileViewController: UIViewController {
             wallCollectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
 
-        wallCollectionView.registerCellIdentifiersForFeedDisplayItems()
         wallCollectionView.registerReuseIdentifiers(
             CellReuseIdentifier.profileHeader,
             CellReuseIdentifier.profileCounters,
@@ -227,6 +228,16 @@ private final class ProfileViewController: UIViewController {
             self.avatarCollectionView.reloadData()
             self.wallCollectionView.reloadData() // FIXME: reloadData is bad!
         }
+
+        postCellFactory = FeedCellFactory(
+            palette: palette,
+            viewController: self,
+            environment: { [unowned self] in self.environment },
+            roundProfilePictures: { [unowned self] in self.roundProfilePictures },
+            displayItemSelector: { [unowned self] in
+                self.postDisplayItem(forIndexPath: $0)!
+            },
+        )
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -272,15 +283,6 @@ extension ProfileViewController: UICollectionViewDataSource {
         default:
             wallViewModel.filteredPosts[section - 2].displayItems.count
         }
-    }
-
-    private var postCellFactory: FeedCellFactory {
-        FeedCellFactory(
-            palette: palette,
-            environment: environment,
-            roundProfilePictures: roundProfilePictures,
-            traitCollection: traitCollection,
-        )
     }
 
     private func headerDisplayItem(
@@ -362,7 +364,7 @@ extension ProfileViewController: UICollectionViewDataSource {
                 in: wallCollectionView,
                 viewController: self,
                 at: indexPath,
-                displayItemSelector: { self.postDisplayItem(forIndexPath: $0)! },
+                item: postDisplayItem(forIndexPath: indexPath)!,
             )
         }
     }
@@ -375,7 +377,10 @@ extension ProfileViewController: UICollectionViewDataSourcePrefetching {
     ) {
         for indexPath in indexPaths {
             if let postItem = postDisplayItem(forIndexPath: indexPath) {
-                postCellFactory.prefetchDisplayItem(postItem) {
+                postCellFactory.prefetchDisplayItem(
+                    postItem,
+                    traitCollection: traitCollection
+                ) {
                     computeCellWidth()
                 }
             }

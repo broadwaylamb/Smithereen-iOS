@@ -88,3 +88,16 @@ extension NSCollectionLayoutDecorationItem {
     }
 }
 
+typealias CellRegistration<Item> =
+    UICollectionView.CellRegistration<UICollectionViewCell, Item>
+
+extension CellRegistration {
+    @MainActor
+    init(configurationProvider: @escaping @MainActor (IndexPath, Item) -> UIContentConfiguration) {
+        self.init(handler: { cell, indexPath, item in
+            MainActor.assumeIsolated {
+                cell.contentConfiguration = configurationProvider(indexPath, item)
+            }
+        })
+    }
+}

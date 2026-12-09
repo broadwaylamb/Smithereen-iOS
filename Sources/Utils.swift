@@ -183,11 +183,3 @@ func assertBackgroundThread(file: StaticString = #file, line: UInt = #line) {
         line: line,
     )
 }
-
-struct Unowned<T: AnyObject> {
-    unowned let value: T
-
-    init(_ value: T) {
-        self.value = value
-    }
-}

@@ -21,8 +21,7 @@ import SwiftUI
 
 final class FeedItemHeaderView: UIView, @MainActor ContentView {
 
-    @MainActor
-    struct Configuration: @MainActor UIContentConfiguration {
+    struct Configuration: UIContentConfiguration {
         var viewModel: PostViewModel
         var profilePictureViewModel: AsyncImageViewModel
         var postKind: PostKind
@@ -43,6 +42,7 @@ final class FeedItemHeaderView: UIView, @MainActor ContentView {
             postKind == .regular
         }
 
+        @MainActor
         var author: PostAuthor {
             viewModel.getAuthor(repostID)
         }

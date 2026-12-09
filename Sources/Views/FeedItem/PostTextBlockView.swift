@@ -26,7 +26,7 @@ private let defaultBodyFont = UIFont
     )
 
 final class PostTextBlockView: UIView, @MainActor ContentView {
-    struct Configuration: @MainActor UIContentConfiguration {
+    struct Configuration: UIContentConfiguration {
         var palette: PaletteHolder
         var postKind: PostKind
         var block: RichText.FlattenedBlock
@@ -279,8 +279,8 @@ final class PostTextBlockView: UIView, @MainActor ContentView {
                 let y: CGFloat = switch configuration.previousItem {
                 case .header:
                     13
-                case .textBlock(_, let flattenedBlock)
-                    where flattenedBlock.quoteLevel >= level + 1:
+                case .textBlock(let item)
+                    where item.block.quoteLevel >= level + 1:
                     0
                 default:
                     metrics.paragraphSpacing

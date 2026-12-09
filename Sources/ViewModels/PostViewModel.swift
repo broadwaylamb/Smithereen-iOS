@@ -109,18 +109,25 @@ final class PostViewModel: ObservableObject {
             let author = getAuthor(post.id)
             displayItems.append(
                 .header(
-                    Unowned(self),
-                    kind,
-                    AsyncImageViewModel(sizes: author.profilePictureSizes),
+                    .init(
+                        postViewModel: self,
+                        postKind: kind,
+                        profilePictureViewModel:
+                            AsyncImageViewModel(sizes: author.profilePictureSizes)
+                    )
                 )
             )
             if let textBlocks = parsedTextCache[post.id] {
                 for textBlock in textBlocks {
-                    displayItems.append(.textBlock(kind, textBlock))
+                    displayItems.append(
+                        .textBlock(.init(postKind: kind, block: textBlock))
+                    )
                 }
             }
             if let mediaGrid = MediaGridViewModel.create(post.attachments) {
-                displayItems.append(.mediaGrid(kind, mediaGrid))
+                displayItems.append(
+                    .mediaGrid(.init(postKind: kind, viewModel: mediaGrid))
+                )
             }
             // TODO: Audio
             // TODO: Polls
@@ -141,7 +148,7 @@ final class PostViewModel: ObservableObject {
             )
         }
         if displayCommentButton || displayLikeButton || displayRepostButton {
-            displayItems.append(.footer(Unowned(self)))
+            displayItems.append(.footer(.init(postViewModel: self)))
         }
     }
 

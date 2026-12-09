@@ -15,9 +15,29 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 enum FeedDisplayItem {
-    case header(Unowned<PostViewModel>, PostKind, AsyncImageViewModel)
-    case textBlock(PostKind, RichText.FlattenedBlock)
-    case mediaGrid(PostKind, MediaGridViewModel)
-    case footer(Unowned<PostViewModel>)
+    struct Header {
+        unowned var postViewModel: PostViewModel
+        var postKind: PostKind
+        var profilePictureViewModel: AsyncImageViewModel
+    }
+
+    struct TextBlock {
+        var postKind: PostKind
+        var block: RichText.FlattenedBlock
+    }
+
+    struct MediaGrid {
+        var postKind: PostKind
+        var viewModel: MediaGridViewModel
+    }
+
+    struct Footer {
+        unowned var postViewModel: PostViewModel
+    }
+
+    case header(Header)
+    case textBlock(TextBlock)
+    case mediaGrid(MediaGrid)
+    case footer(Footer)
 }
 
