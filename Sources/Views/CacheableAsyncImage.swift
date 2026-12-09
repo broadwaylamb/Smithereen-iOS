@@ -47,7 +47,7 @@ final class AsyncImageViewModel: ObservableObject {
     @Published private(set) var phase: Phase
     private let cachePolicy: NSURLRequest.CachePolicy
     private var loadingTask: Task<Void, Never>?
-    private var sizes: ImageSizes
+    private(set) var sizes: ImageSizes
 
     fileprivate init(
         sizes: ImageSizes,
@@ -112,7 +112,7 @@ final class AsyncImageViewModel: ObservableObject {
         setPhaseAnimated(.success(image, location))
     }
 
-    nonisolated func loadImage(
+    private nonisolated func loadImage(
         location: ImageLocation?,
         displayScale: CGFloat,
         completion: (@MainActor (Phase) -> Void)? = nil,
@@ -189,7 +189,6 @@ final class AsyncImageViewModel: ObservableObject {
 
 struct CacheableAsyncImage<Content: View, Placeholder: View>: View {
     private var viewportSize: CGSize
-    private var sizes: ImageSizes
     private var content: (Image) -> Content
     private var placeholder: () -> Placeholder
 
@@ -205,7 +204,6 @@ struct CacheableAsyncImage<Content: View, Placeholder: View>: View {
         @ViewBuilder placeholder: @escaping () -> Placeholder,
     ) {
         self.viewportSize = size
-        self.sizes = sizes
         self.content = content
         self.placeholder = placeholder
 
@@ -254,7 +252,7 @@ struct CacheableAsyncImage<Content: View, Placeholder: View>: View {
     }
 
     private var location: ImageLocation? {
-        sizes.sizeThatFits(viewportSize, scale: displayScale)
+        phaseHolder.sizes.sizeThatFits(viewportSize, scale: displayScale)
     }
 
     @ViewBuilder
@@ -266,29 +264,24 @@ struct CacheableAsyncImage<Content: View, Placeholder: View>: View {
         }
     }
 
-    var body: some View {
+    @ViewBuilder
+    private var image: some View {
         switch phaseHolder.phase {
         case .success(let image, _):
             content(Image(uiImage: image))
-                .onChange(of: location) { _ in
-                    phaseHolder.loadImage(fitting: viewportSize, displayScale: displayScale)
-                }
-        case .failure(_, let blurhash):
+        case .failure(_, let blurhash), .pending(let blurhash, _), .empty(let blurhash):
             blurHashOrPlaceholder(blurhash.map(Image.init(uiImage:)))
-                .onChange(of: location) { _ in
-                    phaseHolder.loadImage(fitting: viewportSize, displayScale: displayScale)
-                }
-        case .pending(let blurhash, _):
-            blurHashOrPlaceholder(blurhash.map(Image.init(uiImage:)))
-                .task(id: location) {
-                    await phaseHolder.loadImage(location: location, displayScale: displayScale)
-                }
-        case .empty(let blurhash):
-            blurHashOrPlaceholder(blurhash.map(Image.init(uiImage:)))
-                .onChange(of: location) { _ in
-                    phaseHolder.loadImage(fitting: viewportSize, displayScale: displayScale)
-                }
         }
+    }
+
+    var body: some View {
+        image
+            .onAppear {
+                phaseHolder.loadImage(fitting: viewportSize, displayScale: displayScale)
+            }
+            .onChange(of: location) { _ in
+                phaseHolder.loadImage(fitting: viewportSize, displayScale: displayScale)
+            }
     }
 }
 
