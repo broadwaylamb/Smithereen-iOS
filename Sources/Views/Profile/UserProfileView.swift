@@ -74,14 +74,14 @@ private final class ProfileViewController: UIViewController {
     /// This seems much easier than implementing a custom collection view layout with
     /// Pinterest-like (aka waterfall) cell positioning, considering that cells
     /// can never move from one column to another.
-    private let avatarCollectionView: UICollectionView
+    private let avatarCollectionView: CollectionViewWithUnlockedGestureRecognizer
 
     /// When the horizontal size class is regular (e.g. full screen on iPad),
     /// this is the whide column that contains the user's bio and the wall.
     ///
     /// When the horizontal size class is compact, this becomes the only collection view.
     /// It then displays the profile picture and counters too.
-    private let wallCollectionView: UICollectionView
+    private let wallCollectionView: CollectionViewWithUnlockedGestureRecognizer
 
     private lazy var avatarCollectionViewConstraints: [NSLayoutConstraint] = [
         avatarCollectionView.widthAnchor
@@ -187,6 +187,8 @@ private final class ProfileViewController: UIViewController {
                 .createWallCollectionViewLayout(viewModel, wallViewModel)
         )
         super.init(nibName: nil, bundle: nil)
+        avatarCollectionView.otherCollectionView = wallCollectionView
+        wallCollectionView.otherCollectionView = avatarCollectionView
         wallCollectionView.dataSource = self
         wallCollectionView.prefetchDataSource = self
     }
@@ -394,11 +396,13 @@ extension ProfileViewController: UICollectionViewDataSourcePrefetching {
 }
 
 private final class CollectionViewWithUnlockedGestureRecognizer: UICollectionView, UIGestureRecognizerDelegate {
+    weak var otherCollectionView: UICollectionView?
+
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        true
+        otherGestureRecognizer == otherCollectionView?.panGestureRecognizer
     }
 }
 
