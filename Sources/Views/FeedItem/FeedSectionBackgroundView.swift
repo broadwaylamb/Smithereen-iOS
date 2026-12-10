@@ -18,6 +18,8 @@ import SwiftUI
 import Combine
 
 final class FeedSectionBackgroundView: UICollectionReusableView {
+    static let cornerRadius: CGFloat = 4
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .white
@@ -36,7 +38,7 @@ final class FeedSectionBackgroundView: UICollectionReusableView {
     ) {
         super.traitCollectionDidChange(previousTraitCollection)
         if traitCollection.horizontalSizeClass == .regular {
-            layer.cornerRadius = 4
+            layer.cornerRadius = Self.cornerRadius
             layer.shadowOpacity = 1
         } else {
             layer.cornerRadius = 0

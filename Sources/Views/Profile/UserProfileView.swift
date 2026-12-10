@@ -16,6 +16,7 @@
 
 import SmithereenAPI
 import SwiftUI
+import Combine
 
 struct UserProfileView: View {
     @StateObject private var viewModel: UserProfileViewModel
@@ -77,6 +78,22 @@ private final class ProfileViewController: UIViewController {
     /// Pinterest-like (aka waterfall) cell positioning, considering that cells
     /// can never move from one column to another.
     private let avatarCollectionView: CollectionViewWithUnlockedGestureRecognizer
+
+    enum AvatarColumnSectionIdentifier: Hashable {
+        case profilePicture
+    }
+
+    enum AvatarColumnItemIdentifier: Hashable {
+        case profilePicture
+    }
+
+    typealias AvatarColumnDataSource = UICollectionViewDiffableDataSource<
+        AvatarColumnSectionIdentifier,
+        AvatarColumnItemIdentifier
+    >
+
+    @Lateinit
+    private var avatarColumnDataSource: AvatarColumnDataSource
 
     /// When the horizontal size class is regular (e.g. full screen on iPad),
     /// this is the whide column that contains the user's bio and the wall.
@@ -147,6 +164,59 @@ private final class ProfileViewController: UIViewController {
 
     var postCellFactory: FeedCellFactory!
 
+    private var cancellables: [AnyCancellable] = []
+
+    private static let avatarColumnHorizontalInsets =
+        NSDirectionalEdgeInsets(top: 0, leading: 13, bottom: 0, trailing: 0)
+
+    private static func createAvatarCollectionViewLayout(
+        dataSource: Lateinit<AvatarColumnDataSource>
+    ) -> UICollectionViewCompositionalLayout {
+        let layout = UICollectionViewCompositionalLayout(
+            dataSource: dataSource
+        ) { sectionIdentifier, _, layoutEnv in
+            var configuration = UICollectionLayoutListConfiguration(appearance: .grouped)
+            configuration.itemSeparators(dataSource) { itemIdentifier, _, config in
+                config.topSeparatorVisibility = .hidden
+                config.bottomSeparatorVisibility = .hidden
+            }
+
+            let section = NSCollectionLayoutSection.list(
+                using: configuration,
+                layoutEnvironment: layoutEnv
+            )
+
+            section.decorationItems = []
+
+            let insets = NSDirectionalEdgeInsets(
+                top: sectionIdentifier == .profilePicture ? 11 : 0,
+                leading: avatarColumnHorizontalInsets.leading,
+                bottom: 13, // Inter-section spacing
+                trailing: avatarColumnHorizontalInsets.trailing,
+            )
+
+            section.contentInsets = insets
+
+            return section
+        }
+        layout.registerDecorationView(
+            ofKind: CollectionViewDecorationKind.feedSectionBackgroundView
+        )
+        return layout
+    }
+
+    private static func wallColumnHorizontalInsets(
+        traitCollection: UITraitCollection
+    ) -> NSDirectionalEdgeInsets {
+        let isWide = traitCollection.horizontalSizeClass == .regular
+        return NSDirectionalEdgeInsets(
+            top: 0,
+            leading: isWide ? 13 : 0,
+            bottom: 0,
+            trailing: isWide ? 13 : 0,
+        )
+    }
+
     private static func createWallCollectionViewLayout(
         dataSource: Lateinit<WallColumnDataSource>,
     ) -> UICollectionViewCompositionalLayout {
@@ -154,7 +224,10 @@ private final class ProfileViewController: UIViewController {
             dataSource: dataSource
         ) { sectionIdentifier, _, layoutEnv in
             let isWide = layoutEnv.traitCollection.horizontalSizeClass == .regular
-            let topInset: CGFloat =
+            var insets = wallColumnHorizontalInsets(
+                traitCollection: layoutEnv.traitCollection
+            )
+            insets.top =
                 switch sectionIdentifier {
                 case .compactProfileInfo:
                     11
@@ -164,12 +237,7 @@ private final class ProfileViewController: UIViewController {
                 case .wallModeSelector, .post:
                     0
                 }
-            let insets = NSDirectionalEdgeInsets(
-                top: topInset,
-                leading: isWide ? 13 : 0,
-                bottom: isWide ? 13 : 2, // Inter-section spacing
-                trailing: isWide ? 13 : 0,
-            )
+            insets.bottom = isWide ? 13 : 2 // Inter-section spacing
             if case .post = sectionIdentifier {
                 return .feedItemSection(
                     dataSource: dataSource,
@@ -234,8 +302,8 @@ private final class ProfileViewController: UIViewController {
         self.environment = environment
         avatarCollectionView = CollectionViewWithUnlockedGestureRecognizer(
             frame: .zero,
-            collectionViewLayout: Self // TODO: Use a separate layout
-                .createWallCollectionViewLayout(dataSource: self._wallColumnDataSource)
+            collectionViewLayout: Self
+                .createAvatarCollectionViewLayout(dataSource: self._avatarColumnDataSource)
         )
         wallCollectionView = CollectionViewWithUnlockedGestureRecognizer(
             frame: .zero,
@@ -266,6 +334,27 @@ private final class ProfileViewController: UIViewController {
                 .setPriority(.defaultLow),
             wallCollectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
+
+        let regularAvatarRegistration = Registration<()> { [unowned self] _, _ in
+            RegularAvatarContentView.Configuration(
+                viewModel: viewModel,
+                palette: palette,
+            )
+        }
+
+        avatarColumnDataSource = AvatarColumnDataSource(
+            collectionView: avatarCollectionView
+        ) { [unowned self] collectionView, indexPath, itemIdentifier in
+            switch itemIdentifier {
+            case .profilePicture:
+                self.prefetchRegularAvatar()
+                return collectionView.dequeueConfiguredReusableCell(
+                    using: regularAvatarRegistration,
+                    for: indexPath,
+                    item: (),
+                )
+            }
+        }
 
         let compactProfileHeaderRegistration = Registration<()> { [unowned self] _, _ in
             UIHostingConfigurationPolyfill(parentViewController: self) {
@@ -315,7 +404,7 @@ private final class ProfileViewController: UIViewController {
                     nil
                 }
             },
-            cellWidth: { [unowned self] in self.computeCellWidth() },
+            cellWidth: { [unowned self] in self.computeWallCellWidth() },
         )
 
         wallColumnDataSource = WallColumnDataSource(
@@ -359,32 +448,42 @@ private final class ProfileViewController: UIViewController {
         avatarCollectionView.translatesAutoresizingMaskIntoConstraints = false
         addOrRemoveAvatarCollectionView()
 
-        wallViewModel.update {
-            self.updateAvatarColumnDataSource(animated: true)
-            self.updateWallColumnDataSource(animated: true)
-        }
+        viewModel.hasChangesPublisher.sink { [weak self] _ in
+            self?.updateAvatarColumnDataSource(animated: true)
+            self?.updateWallColumnDataSource(animated: true)
+        }.store(in: &cancellables)
+
+        wallViewModel.hasChangesPublisher.sink { [weak self] _ in
+            self?.updateAvatarColumnDataSource(animated: true)
+            self?.updateWallColumnDataSource(animated: true)
+        }.store(in: &cancellables)
+
+        wallViewModel.update()
     }
 
     private func updateAvatarColumnDataSource(animated: Bool) {
-        // TODO: Update the avatar column
+        var snapshot = NSDiffableDataSourceSnapshot<AvatarColumnSectionIdentifier, AvatarColumnItemIdentifier>()
+        snapshot.appendSections([.profilePicture])
+        snapshot.appendItems([.profilePicture])
+        avatarColumnDataSource.apply(snapshot, animatingDifferences: animated)
     }
 
     private func updateWallColumnDataSource(animated: Bool) {
         var snapshot = NSDiffableDataSourceSnapshot<WallColumnSectionIdentifier, WallColumnItemIdentifier>()
 
-        snapshot.appendSections([.compactProfileInfo, .wallModeSelector])
-        snapshot.appendItems(
-            viewModel.displayItems.map {
-                switch $0 {
-                case .header:
-                    .compactProfileHeader
-                case .counters(let counters):
-                    .compactProfileCounters(counters)
-                }
-            },
-            toSection: .compactProfileInfo,
-        )
-        snapshot.appendItems([.wallModeSelector], toSection: .wallModeSelector)
+        if traitCollection.horizontalSizeClass == .regular {
+            // TODO: Profile info
+        } else {
+            snapshot.appendSections([.compactProfileInfo])
+            snapshot.appendItems([.compactProfileHeader])
+            let counters = viewModel.compactCounters
+            if !counters.isEmpty {
+                snapshot.appendItems([.compactProfileCounters(counters)])
+            }
+        }
+
+        snapshot.appendSections([.wallModeSelector])
+        snapshot.appendItems([.wallModeSelector])
 
         snapshot.appendSections(wallViewModel.filteredPosts.map { .post($0.id) })
         for post in wallViewModel.filteredPosts {
@@ -416,9 +515,24 @@ private final class ProfileViewController: UIViewController {
         }
     }
 
-    private func computeCellWidth() -> CGFloat {
-        // TODO: Account for insets
-        return wallCollectionView.bounds.width
+    private func computeAvatarColumnCellWidth() -> CGFloat {
+        let insets = Self.avatarColumnHorizontalInsets
+        return avatarCollectionView.bounds.width - insets.leading - insets.trailing
+    }
+
+    private func computeWallCellWidth() -> CGFloat {
+        let insets = Self.wallColumnHorizontalInsets(traitCollection: traitCollection)
+        return wallCollectionView.bounds.width - insets.leading - insets.trailing
+    }
+
+    private func prefetchRegularAvatar() {
+        viewModel.regularAvatar.loadImage(
+            fitting: CGSize(
+                width: computeAvatarColumnCellWidth(),
+                height: .greatestFiniteMagnitude
+            ),
+            displayScale: traitCollection.displayScale,
+        )
     }
 }
 
@@ -435,6 +549,13 @@ extension ProfileViewController: UICollectionViewDataSourcePrefetching {
                 default:
                     break
                 }
+            } else if collectionView === avatarCollectionView {
+                switch avatarColumnDataSource.itemIdentifier(for: indexPath) {
+                case .profilePicture:
+                    prefetchRegularAvatar()
+                case nil:
+                    break
+                }
             }
         }
     }
@@ -449,6 +570,13 @@ extension ProfileViewController: UICollectionViewDataSourcePrefetching {
                 case .post(_, _, let item):
                     item.cancelPrefetching()
                 default:
+                    break
+                }
+            } else if collectionView === avatarCollectionView {
+                switch avatarColumnDataSource.itemIdentifier(for: indexPath) {
+                case .profilePicture:
+                    viewModel.regularAvatar.cancelLoading()
+                case nil:
                     break
                 }
             }

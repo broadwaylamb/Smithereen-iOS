@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import Combine
 import SwiftUI
 import SmithereenAPI
 import GRDB
@@ -22,25 +23,20 @@ import GRDB
 final class UserProfileViewModel: ObservableObject {
     let userID: UserID?
 
+    let hasChangesPublisher = PassthroughSubject<Void, Never>()
+
     @Published var user: User? {
         didSet {
-            updateDisplayItems()
             if let user {
                 compactAvatar.replaceImage(user.squareProfilePictureSizes)
                 regularAvatar.replaceImage(user.fullProfilePictureSizes)
             }
+            hasChangesPublisher.send()
         }
     }
 
     let compactAvatar = AsyncImageViewModel()
     let regularAvatar = AsyncImageViewModel()
-
-    enum DisplayItem {
-        case header
-        case counters([ProfileCounter])
-    }
-
-    private(set) var displayItems: [DisplayItem] = []
 
     // periphery:ignore
     private var observation: AnyDatabaseCancellable?
@@ -55,23 +51,6 @@ final class UserProfileViewModel: ObservableObject {
             .observe(assignOn: self, \.user) { db in
                 try User.fetchOne(db, id: userIDForObservation)
             }
-    }
-
-    private func updateDisplayItems() {
-        displayItems.removeAll()
-        displayItems.append(.header)
-
-        let counters = self.counters
-        let counterItems = [
-            ProfileCounter(value: counters.friends) { "\($0) friends" },
-            ProfileCounter(value: counters.mutualFriends) { "\($0) in common" },
-            ProfileCounter(value: counters.followers) { "\($0) followers" },
-            ProfileCounter(value: counters.groups) { "\($0) groups" },
-            ProfileCounter(value: counters.photos) { "\($0) photos" },
-        ]
-        if counterItems.contains(where: { $0.value > 0 }) {
-            displayItems.append(.counters(counterItems))
-        }
     }
 
     var isMe: Bool {
@@ -94,8 +73,8 @@ final class UserProfileViewModel: ObservableObject {
         user?.canSeeAllPosts ?? false
     }
 
-    var counters: User.Counters {
-        user?.counters
+    var compactCounters: [ProfileCounter] {
+        let counters = user?.counters
             ?? User.Counters(
                 albums: 0,
                 photos: 0,
@@ -107,6 +86,14 @@ final class UserProfileViewModel: ObservableObject {
                 followers: user?.followersCount ?? 0,
                 subscriptions: 0,
             )
+
+        return [
+            ProfileCounter(value: counters.friends) { "\($0) friends" },
+            ProfileCounter(value: counters.mutualFriends) { "\($0) in common" },
+            ProfileCounter(value: counters.followers) { "\($0) followers" },
+            ProfileCounter(value: counters.groups) { "\($0) groups" },
+            ProfileCounter(value: counters.photos) { "\($0) photos" },
+        ].filter { $0.value > 0 }
     }
 
     var onlineOrLastSeen: LocalizedStringKey? {

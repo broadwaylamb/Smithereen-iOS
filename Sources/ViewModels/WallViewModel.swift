@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import Combine
 import SmithereenAPI
 import SwiftUI
 
@@ -24,10 +25,17 @@ final class WallViewModel: ObservableObject {
     let ownerID: ActorID?
     let errorObserver: ErrorObserver
 
-    @Published private var posts: [PostViewModel] = []
+    let hasChangesPublisher = PassthroughSubject<Void, Never>()
+
+    @Published private var posts: [PostViewModel] = [] {
+        didSet {
+            hasChangesPublisher.send()
+        }
+    }
 
     @Published var wallMode: User.WallMode {
         didSet {
+            hasChangesPublisher.send()
             update()
         }
     }
@@ -86,12 +94,11 @@ final class WallViewModel: ObservableObject {
         posts.map { PostViewModel(api: api, db: db, post: $0) }
     }
 
-    func update(completion: (() -> Void)? = nil) {
+    func update() {
         Task {
             await errorObserver.runCatching {
                 try await self.doUpdate()
             }
-            completion?()
         }
     }
 

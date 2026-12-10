@@ -26,20 +26,18 @@ struct ProfileCountersView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Spacer(minLength: 0)
                 ForEach(counters.indexed(), id: \.offset) { (i, counter) in
-                    if counter.value > 0 {
-                        VStack {
-                            Text(verbatim: formatCounter(counter.value))
-                                .font(.title2)
-                                .fontWeight(.medium)
-                                .foregroundStyle(palette.profileCounterNumber)
-                                .contentTransitionIfAvailable(
-                                    .numericText(value: counter.value)
-                                )
-                            Text(counter.text)
-                                .foregroundStyle(palette.grayText)
-                        }
-                        .padding(.horizontal, 6)
+                    VStack {
+                        Text(verbatim: formatCounter(counter.value))
+                            .font(.title2)
+                            .fontWeight(.medium)
+                            .foregroundStyle(palette.profileCounterNumber)
+                            .contentTransitionIfAvailable(
+                                .numericText(value: counter.value)
+                            )
+                        Text(counter.text)
+                            .foregroundStyle(palette.grayText)
                     }
+                    .padding(.horizontal, 6)
                 }
                 Spacer(minLength: 0).layoutPriority(1)
             }
