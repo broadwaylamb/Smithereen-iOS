@@ -444,6 +444,8 @@ private final class ProfileViewController: UIViewController {
         avatarCollectionView.removeGestureRecognizer(avatarCollectionView.panGestureRecognizer)
         view.addGestureRecognizer(avatarCollectionView.panGestureRecognizer)
 
+        avatarCollectionView.showsVerticalScrollIndicator = false
+        avatarCollectionView.showsHorizontalScrollIndicator = false
         avatarCollectionView.backgroundColor = nil
         avatarCollectionView.translatesAutoresizingMaskIntoConstraints = false
         addOrRemoveAvatarCollectionView()
@@ -461,11 +463,26 @@ private final class ProfileViewController: UIViewController {
         wallViewModel.update()
     }
 
+    /// Because we use two collection views whos scrolling we want to be perfectly in
+    /// sync, we adjust the content insets so that the effective content height is
+    /// the same in both collection views.
+    private func synchronizeContentInsetsForCollectionViews() {
+        let heightDiff = wallCollectionView.contentSize.height
+            - avatarCollectionView.contentSize.height
+        if heightDiff > 0 {
+            avatarCollectionView.contentInset.bottom = heightDiff
+        } else {
+            wallCollectionView.contentInset.bottom = -heightDiff
+        }
+    }
+
     private func updateAvatarColumnDataSource(animated: Bool) {
         var snapshot = NSDiffableDataSourceSnapshot<AvatarColumnSectionIdentifier, AvatarColumnItemIdentifier>()
         snapshot.appendSections([.profilePicture])
         snapshot.appendItems([.profilePicture])
-        avatarColumnDataSource.apply(snapshot, animatingDifferences: animated)
+        avatarColumnDataSource.apply(snapshot, animatingDifferences: animated) {
+            self.synchronizeContentInsetsForCollectionViews()
+        }
     }
 
     private func updateWallColumnDataSource(animated: Bool) {
@@ -494,7 +511,9 @@ private final class ProfileViewController: UIViewController {
                 toSection: .post(post.id)
             )
         }
-        wallColumnDataSource.apply(snapshot, animatingDifferences: animated)
+        wallColumnDataSource.apply(snapshot, animatingDifferences: animated) {
+            self.synchronizeContentInsetsForCollectionViews()
+        }
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
@@ -503,6 +522,13 @@ private final class ProfileViewController: UIViewController {
         if previous?.horizontalSizeClass != traitCollection.horizontalSizeClass {
             addOrRemoveAvatarCollectionView()
         }
+
+        synchronizeContentInsetsForCollectionViews()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        synchronizeContentInsetsForCollectionViews()
     }
 
     private func addOrRemoveAvatarCollectionView() {
